@@ -44,6 +44,24 @@ jobs:
       - run: php scripts/test-admin-session.php
       - run: php scripts/test-server-api.php
       - run: php scripts/test-catalog-publish.php
+      - name: Smoke-test the pinned Sub2API service
+        working-directory: deploy/sub2api
+        timeout-minutes: 8
+        env:
+          COMPOSE_PROJECT_NAME: yunhui-sub2api-ci
+          SUB2API_PORT: '18080'
+          ADMIN_EMAIL: smoke@example.invalid
+        run: |
+          set -euo pipefail
+          for key in ADMIN_PASSWORD POSTGRES_PASSWORD REDIS_PASSWORD JWT_SECRET TOTP_ENCRYPTION_KEY; do
+            export "$key=$(openssl rand -hex 32)"
+          done
+          docker compose config --quiet
+          trap 'docker compose down' EXIT
+          docker compose up -d --wait --wait-timeout 240
+          docker compose exec -T sub2api /app/sub2api -version 2>&1 | grep -F 'Sub2API 0.2.26 (commit: 9494105'
+          curl -fsS "http://127.0.0.1:$SUB2API_PORT/health" >/dev/null
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$SUB2API_PORT/v1/models")" = 401
 
   windows:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'desktop' || inputs.target == 'all' || inputs.target == 'windows'
