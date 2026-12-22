@@ -67,6 +67,8 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'desktop' || inputs.target == 'all' || inputs.target == 'windows'
     name: Windows
     runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
