@@ -23,3 +23,11 @@ docs/images/*.png
 !docs/images/*-v0.5.png
 
 !docs/images/*-v0.6.png
+!docs/images/clients-v0.6.11.png
+*.sqlite
+*.sqlite3
+*.db
+*.pem
+*.key
+*.p12
+*.pfx

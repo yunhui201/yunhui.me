@@ -4,6 +4,8 @@
 
 ## 服务器配置
 
+云汇 0.6.12 支持 Sub2API v0.2.26 的 Kimi 分组，使用 Chat Completions 接入；模型按该会员自己的分组 Key 同步。服务端版本的固定与原地升级见 [Sub2API 部署说明](../deploy/sub2api/README.md)。
+
 需要 PHP **8.1+**，`pdo_sqlite`、`openssl`、`curl` 扩展，可信 CA，HTTPS。安装依赖后先运行 `php scripts/test-members.php` 和 `python scripts/test-member-admin-policy.py`。后者使用本地 PHP HTTP 服务测试真实管理员登录、CSRF、表单保存、并发修改冲突和原申请重试；可通过 `--php` 指定 PHP 路径，通过 `--php-extension-dir` 指定扩展目录。本地集成测试使用独立临时账本和模拟上游，不申请真实赠金、不访问生产账户。
 
 安装 Playwright 和 Chromium 后，可为管理员测试加 `--browser`，同时检查桌面与手机宽度下的实际页面。会员服务未完成配置时，后台只显示配置提示，不初始化会员账本。

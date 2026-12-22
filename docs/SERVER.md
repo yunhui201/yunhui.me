@@ -56,13 +56,15 @@
 | `scripts/test-catalog-sync.php` | 8项，候选白名单、失败保留缓存、精选和并发管理员修改 |
 | `scripts/test-catalog-publish.php` | 4项，模拟目录/审计写入失败，准确反馈已生效结果和幂等补记 |
 
-Windows 便携 PHP 没有全局 `php.ini`，会员测试需附加 `-d extension_dir=D:/btc/aurora/tmp/php/ext -d extension=pdo_sqlite -d extension=openssl`，HTTP 测试附加 `-d extension_dir=D:/btc/aurora/tmp/php/ext -d extension=mbstring`。所有 `server/*.php` 和 `scripts/*.php` 已通过该解释器 `php -l`。这些测试验证本地实现，不代表整套源码均已部署。2026-11-16 官网更新修复仅部署版本页与公开更新判断的局部补丁、发布包及版本元数据，未整体覆盖服务器 PHP。两个 PHP 补丁均先通过服务器 PHP 8.2 语法检查再原子替换。
+Windows 便携 PHP 没有全局 `php.ini`，会员测试需附加 `-d extension_dir=<PHP_EXT_DIR> -d extension=pdo_sqlite -d extension=openssl`，HTTP 测试附加 `-d extension_dir=<PHP_EXT_DIR> -d extension=mbstring`（将 `<PHP_EXT_DIR>` 替换为本地便携 PHP 的 `ext` 目录路径）。所有 `server/*.php` 和 `scripts/*.php` 已通过该解释器 `php -l`。这些测试验证本地实现，不代表整套源码均已部署。2026-11-16 官网更新修复仅部署版本页与公开更新判断的局部补丁、发布包及版本元数据，未整体覆盖服务器 PHP。两个 PHP 补丁均先通过服务器 PHP 8.2 语法检查再原子替换。
 
 精选目录和同步审计仍分别保存。目录写入失败返回错误；目录已生效后审计写入失败则返回成功与 `auditSaved:false` 警示，后台页面明确说明已生效及补记方法。重新选择相同模型可安全重试补记，不重复加入模型或递增公开版本。进程在两个文件提交之间被强制终止时仍可能缺少审计，需要管理员核对后补记；跨文件提交不具备数据库事务的崩溃恢复保证。
 
 ## 部署
 
-SSH 主机默认为 `58.49.150.136:4413`，用户默认为 `root`。所有密码通过交互输入或 `AURORA_SSH_PASSWORD` 环境变量传入；源码与安装包不内置 SSH 密码。主机指纹保存在 `scripts/ssh-host-fingerprint.txt`，换服务器时先核实并配置 `AURORA_SSH_FINGERPRINT`。
+Sub2API 是独立于 PHP 网站的 API 服务。云汇 0.6.12 对接固定的 [Sub2API v0.2.26](../deploy/sub2api/README.md)；已有站点在原项目中只覆盖服务镜像，不用新建实例替换原数据库。下列 PHP 和安装包发布命令不会升级 Sub2API。
+
+SSH 主机与端口通过环境变量 `AURORA_SSH_HOST`（如 `<YOUR_SSH_HOST>`）和 `AURORA_SSH_PORT`（如 `<YOUR_SSH_PORT>`）配置，用户通过 `AURORA_SSH_USER` 指定（默认 `root`）。所有密码通过交互输入或 `AURORA_SSH_PASSWORD` 环境变量传入；源码与安装包不内置 SSH 地址与密码。主机指纹保存在 `scripts/ssh-host-fingerprint.txt`，换服务器时先核实并配置 `AURORA_SSH_FINGERPRINT`。
 
 ```powershell
 # 只显示部署计划

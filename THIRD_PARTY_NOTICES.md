@@ -14,7 +14,11 @@ Public and full plugin markets are indexes of independently licensed plugins. Th
 
 ## Other components and references
 
-Electron, React, Vite, esbuild, TypeScript and Capacitor retain their respective notices and licenses supplied in their packages. Electron redistributes Chromium and other dependencies with their upstream notices. cc-switch and magpie informed workflow research; their code is not vendored. sub2api is integrated through its published HTTP API; its source is not bundled in this project.
+Electron, React, Vite, esbuild, TypeScript and Capacitor retain their respective notices and licenses supplied in their packages. Electron redistributes Chromium and other dependencies with their upstream notices. cc-switch and magpie informed workflow research; their code is not vendored.
+
+## Sub2API
+
+The optional service uses the official [Sub2API v0.2.26 release](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.26), [source and license at commit 9494105](https://github.com/Wei-Shaw/sub2api/tree/9494105c7e350937a61bd78b3f913a5a10867f58). Copyright (c) 2026 Wesley Liddick and contributors; LGPL-3.0-or-later as stated by upstream. The Compose integration pulls the unmodified upstream image by digest. The Electron distribution contains neither the Sub2API server binary nor its Go/Vue sources; YunHui implements the HTTP protocol adapters separately. See `deploy/sub2api/README.md` for deployment and upgrade boundaries.
 
 ## React and React DOM
 

@@ -1,18 +1,20 @@
 # 云汇 AI · yunhui.me
 
+[云汇公开首页源码与预览说明](website/README.md)
+
 **解锁桌面插件市场，把客户端、供应商、模型和历史会话放进一个中文工作空间。**
 
 从你正在使用的客户端开始：选择 Claude Code、兼容的 ChatGPT 桌面版或 Codex CLI，连接自己的 API 供应商，选好模型，预览后应用。支持国内外模型服务与自定义中转地址。新安装默认使用 **深夜** 主题，可在设置中切换为云白或跟随系统；升级保留已保存的主题选择。
 
 [下载 0.6.11](https://github.com/yunhui201/yunhui.me/releases/tag/v0.6.11) · [安装说明](INSTALLATION.md) · [使用指南](USER-GUIDE.md) · [反馈问题](https://github.com/yunhui201/yunhui.me/issues) · [用户讨论](https://github.com/yunhui201/yunhui.me/discussions)
 
-> 文档更新于 **2026 年 11 月 18 日**。本文对应 **0.6.11**，Windows 与 macOS 安装包请从 [Releases 下载页](https://github.com/yunhui201/yunhui.me/releases/tag/v0.6.11)直接下载。旧版可能不包含下文全部功能。
+> **2026 年 11 月 29 日：当前源码版本为 0.6.12**，已接入 [Sub2API v0.2.26](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.26)。下方下载表仍对应 0.6.11；新版公开安装包以 [Releases](https://github.com/yunhui201/yunhui.me/releases) 实际发布为准。
 
-**本次更新：旧会话迁移后也能继续使用当前选择的模型。** 补齐可识别的历史供应商入口，并为自动修复的会话建立兼容连接。在网关或官方账号共存模式下，桌面端重新打开旧会话时，即使记录中仍是旧模型，也会使用本次选择的供应商和模型。Codex CLI 可在历史页复制带有对应供应商的恢复命令。配置保存与历史处理仍分别进行。完整说明见 [0.6.11 版本说明](docs/RELEASE-0.6.11.md)。
+**0.6.12 新增自建 Sub2API 接入。** 在「供应商」选择「Sub2API 自建网关」，填写实例地址与分组 API Key，即可同步模型和查询余额。桌面网关修复了并行工具调用串线和部分流式用量丢失问题，会员接入支持 Kimi 分组。已有实例和首次部署使用不同步骤，见 [Sub2API 部署与升级](deploy/sub2api/README.md) · [0.6.12 版本说明](docs/RELEASE-0.6.12.md)。
 
 ChatGPT / Codex 先保存客户端配置，再单独尝试历史备份与修复。历史暂时无法处理时保留原样并显示原因，已保存的配置仍可使用；保存工作后重启客户端加载新设置。配置文件本身无法安全保存时仍会明确报错。网关或共存模式的旧会话入口连接已选择的供应商和模型，使用期间请保持云汇运行；直连模式保留旧会话模型名，需上游仍支持该模型。兼容入口不能恢复缺失正文，也不能保证跨账号加密内容可以继续使用。操作与恢复说明见[历史迁移指南](docs/HISTORY-PROVIDER-MIGRATION.md)。
 
-![云汇 AI 客户端工作台](docs/images/clients-v0.6.png)
+![云汇 AI 0.6.11 客户端工作台（深夜主题）](docs/images/clients-v0.6.11.png)
 
 ## 能做什么
 
@@ -86,7 +88,7 @@ npm start
 
 Windows PowerShell 请将最后两条命令写为 `npm.cmd install --include=dev` 和 `npm.cmd start`。首次安装需联网下载依赖；以后在保留的源码目录中运行启动命令，不会生成系统快捷方式。Windows、macOS 的完整命令与更新方法见 [npm 源码安装说明](INSTALLATION.md#npm-从源码安装运行)。
 
-版本说明：[0.6.11](docs/RELEASE-0.6.11.md) · [0.6.10](docs/RELEASE-0.6.10.md) · [0.6.9](docs/RELEASE-0.6.9.md) · [0.6.8](docs/RELEASE-0.6.8.md) · [0.6.7](docs/RELEASE-0.6.7.md) · [0.6.6](docs/RELEASE-0.6.6.md) · [0.6.5](docs/RELEASE-0.6.5.md) · [0.6.4](docs/RELEASE-0.6.4.md) · [0.6.3](docs/RELEASE-0.6.3.md) · [0.6.2](docs/RELEASE-0.6.2.md) · [0.6.1](docs/RELEASE-0.6.1.md)。
+版本说明：[0.6.12](docs/RELEASE-0.6.12.md) · [0.6.11](docs/RELEASE-0.6.11.md) · [0.6.10](docs/RELEASE-0.6.10.md) · [0.6.9](docs/RELEASE-0.6.9.md) · [0.6.8](docs/RELEASE-0.6.8.md) · [0.6.7](docs/RELEASE-0.6.7.md) · [0.6.6](docs/RELEASE-0.6.6.md) · [0.6.5](docs/RELEASE-0.6.5.md) · [0.6.4](docs/RELEASE-0.6.4.md) · [0.6.3](docs/RELEASE-0.6.3.md) · [0.6.2](docs/RELEASE-0.6.2.md) · [0.6.1](docs/RELEASE-0.6.1.md)。
 
 ## 数据与反馈
 

@@ -33,6 +33,6 @@ GET /api/v1/admin/groups/{id}/model-allowlist-candidates
 | `catalog.sync.run` | POST | `{}` |
 | `catalog.sync.select` | POST | `providerKey,ids:string[]`，最多100个，与目标供应商协议匹配 |
 
-仅 `baseUrl` 主机为 `api.yunhui.me` 的供应商允许加入精选。DeepSeek/Grok 分组映射到 `openai-chat`，OpenAI 到 Responses/Chat，Anthropic/Gemini 使用各自协议。未知平台仍可查看，禁止未经验证的一键接入。
+仅 `baseUrl` 主机为 `api.yunhui.me` 的供应商允许加入精选。DeepSeek/Grok/Kimi 分组映射到 `openai-chat`，OpenAI 到 Responses/Chat，Anthropic/Gemini 使用各自协议。Kimi 的模型 ID 按上游分组候选原样保留，不预设价格。未知平台仍可查看，禁止未经验证的一键接入。
 
 离线测试：`php scripts/test-catalog-sync.php`，覆盖缓存保留、白名单、手工字段和下架状态、协议限制、管理员在同步期间修改目录、删除抑制和运行锁。测试不需要生产管理密钥。

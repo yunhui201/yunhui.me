@@ -1,6 +1,6 @@
 # 云汇 AI · yunhui.me 使用指南
 
-本指南更新于 **2026 年 11 月 18 日**，说明当前源码的使用流程。Windows 与 macOS 安装包见 [Releases 下载页](https://github.com/yunhui201/yunhui.me/releases/latest)，具体版本以发布页为准。安装包选择和首次打开方法见[安装说明](INSTALLATION.md)。
+本指南更新于 **2026 年 11 月 29 日**，说明当前源码的使用流程。Windows 与 macOS 安装包见 [Releases 下载页](https://github.com/yunhui201/yunhui.me/releases/latest)，具体版本以发布页为准。安装包选择和首次打开方法见[安装说明](INSTALLATION.md)。
 
 本地客户端识别、历史和资源扫描在后台进行，扫描期间可以切换到其他页面。离开页面后，之前的读取结果不会覆盖当前页面；返回需要重新读取的页面时，请等待该页扫描完成。模型与会话列表分批展示，加载更多或展开长消息不会改动原始数据。
 
@@ -164,6 +164,8 @@ Codex 的高级权限同时关闭沙箱隔离；Claude Code 使用其绕过权�
 ## 4. 管理供应商、模型和余额
 
 ### 厂商目录与我的供应商
+
+自建 Sub2API 时，选择 **Sub2API 自建网关**，输入自己的实例地址与分组 API Key，再同步模型。使用旧云端目录时，可手动添加供应商并把余额类型设为 Sub2API。不要填写管理员密钥。首次部署及升级已有实例见 [Sub2API v0.2.26 说明](deploy/sub2api/README.md)。
 
 **厂商目录** 提供国内外服务预设，优先显示 **OpenAI（ChatGPT）→ Anthropic（Claude）→ Google（Gemini）**，随后为其他国际服务、国内服务、中转和本地模型，云汇位于中转组首位。客户端向导、供应商预设和云端导入使用同一顺序，目录更新后仍保持。可搜索 ChatGPT、Claude、Gemini 等名称或按地区筛选；添加后到 **我的供应商** 填写自己的密钥。网络不可用时可使用缓存。
 
