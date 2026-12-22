@@ -26,9 +26,10 @@ const unit = (value: unknown, fallback = 'UNKNOWN') => typeof value === 'string'
 function ownPath(data: unknown, field: string): unknown { let value: any = data; for (const key of balancePath(field)) { if (!value || typeof value !== 'object' || !Object.hasOwn(value, key)) return undefined; value = value[key]; } return value; }
 function entry(label: string, scope: ProviderBalanceEntry['scope'], currency: string, values: Partial<ProviderBalanceEntry>): ProviderBalanceEntry { return { label, scope, currency, ...values }; }
 
-export function detectBalanceAdapter(provider: Pick<Provider, 'baseUrl' | 'balanceQuery'>): BalanceAdapter {
+export function detectBalanceAdapter(provider: Pick<Provider, 'baseUrl' | 'balanceQuery' | 'presetId'>): BalanceAdapter {
   const selected = provider.balanceQuery?.adapter || 'auto';
   if (selected !== 'auto') return selected;
+  if (provider.presetId === 'sub2api') return 'sub2api';
   let hostname: string; try { hostname = new URL(provider.baseUrl).hostname; } catch { return 'auto'; }
   return ({ 'api.deepseek.com': 'deepseek', 'api.moonshot.cn': 'moonshot', 'api.moonshot.ai': 'moonshot', 'openrouter.ai': 'openrouter', 'api.stepfun.com': 'stepfun', 'api.novita.ai': 'novita', 'api.yunhui.me': 'sub2api' } as Record<string, BalanceAdapter>)[hostname] || 'auto';
 }
@@ -85,7 +86,7 @@ export function parseProviderBalance(adapter: BalanceAdapter, data: any, provide
 }
 
 function requestSpec(provider: Provider, adapter: BalanceAdapter, target: Target): { url: string; options: OpenOptions; statusUrl?: string } {
-  const query = provider.balanceQuery, base = balanceUrl(adapter === 'custom' ? query!.url! : provider.baseUrl), prefix = base.pathname.replace(/\/+$/, '').replace(/\/v1$/, '');
+  const query = provider.balanceQuery, base = balanceUrl(adapter === 'custom' ? query!.url! : provider.baseUrl), prefix = base.pathname.replace(/\/+$/, '').replace(adapter === 'sub2api' ? /\/v1(?:beta)?$/ : /\/v1$/, '');
   let url: string;
   if (adapter === 'custom') url = balanceUrl(query!.url!).href;
   else {
@@ -106,7 +107,7 @@ function targets(provider: Provider): Target[] {
   if (query?.adapter === 'custom' && query.auth === 'none') return [{ id: 'query-public', label: '公开查询', secret: '' }];
   return provider.apiKeys.filter(key => key.enabled).map(key => ({ id: key.id, label: key.label || key.id, secret: key.key }));
 }
-function fingerprint(store: AuroraStore, provider: Provider, target: Target): string { return createHash('sha256').update(JSON.stringify({ baseUrl: provider.baseUrl, format: provider.format, headers: provider.headers, proxy: provider.proxy || store.getSettings().proxy, query: provider.balanceQuery || { adapter: 'auto' }, enabled: provider.enabled, key: target })).digest('hex'); }
+function fingerprint(store: AuroraStore, provider: Provider, target: Target): string { return createHash('sha256').update(JSON.stringify({ baseUrl: provider.baseUrl, format: provider.format, headers: provider.headers, proxy: provider.proxy || store.getSettings().proxy, adapter: detectBalanceAdapter(provider), query: provider.balanceQuery || { adapter: 'auto' }, enabled: provider.enabled, key: target })).digest('hex'); }
 function current(store: AuroraStore, id: string): Provider | undefined { store.providers.invalidate(); store.settings.invalidate(); return store.getProvider(id); }
 function readCache(store: AuroraStore): CacheFile {
   try { const file = path.join(store.dir, FILE); if (fs.statSync(file).size > 8 * 1024 * 1024) return { version: 1, items: {} }; const value = JSON.parse(fs.readFileSync(file, 'utf8')); if (value.version === 1 && value.items && typeof value.items === 'object' && !Array.isArray(value.items)) return value; } catch { /* A missing or invalid cache never supplies a balance. */ }

@@ -30,10 +30,8 @@ export function parseResponsesRequest(body: any): IRRequest {
       if (item.type === 'message' || item.role) {
         const role = item.role === 'assistant' ? 'assistant' : 'user';
         const blocks = responsesContentToBlocks(item.content);
-        if (role === 'assistant') {
-          flushAssistant();
-          messages.push({ role, blocks });
-        } else {
+        if (role === 'assistant') pendingAssistant.push(...blocks);
+        else {
           flushAssistant();
           messages.push({ role, blocks });
         }
@@ -241,7 +239,8 @@ export function parseResponsesResponse(json: any): IRResponse {
     id: json?.id ?? msgId(),
     model: json?.model ?? '',
     blocks,
-    stopReason: blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn',
+    stopReason: json?.status === 'incomplete' && json.incomplete_details?.reason === 'max_output_tokens'
+      ? 'max_tokens' : blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn',
     usage: {
       inputTokens: u.input_tokens ?? 0,
       outputTokens: u.output_tokens ?? 0,
@@ -311,23 +310,21 @@ export class ResponsesStreamDecoder {
         out.push({ type: 'thinking_delta', index: idx, text: j.delta ?? '' });
         break;
       }
-      case 'response.completed': {
+      case 'response.completed':
+      case 'response.incomplete': {
         const r = j.response ?? {};
         if (r.usage)
           out.push({
             type: 'usage',
             usage: {
-              inputTokens: r.usage.input_tokens ?? 0,
-              outputTokens: r.usage.output_tokens ?? 0,
+              inputTokens: r.usage.input_tokens,
+              outputTokens: r.usage.output_tokens,
               cacheReadTokens: r.usage.input_tokens_details?.cached_tokens,
             },
           });
-        out.push({ type: 'stop', stopReason: this.hasTools ? 'tool_use' : 'end_turn' });
+        out.push({ type: 'stop', stopReason: t === 'response.incomplete' ? 'max_tokens' : this.hasTools ? 'tool_use' : 'end_turn' });
         break;
       }
-      case 'response.incomplete':
-        out.push({ type: 'stop', stopReason: 'max_tokens' });
-        break;
       case 'response.failed':
       case 'error':
         out.push({ type: 'error', message: j.response?.error?.message ?? j.message ?? 'upstream failed' });

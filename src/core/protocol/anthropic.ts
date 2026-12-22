@@ -294,7 +294,8 @@ export class AnthropicStreamDecoder {
           out.push({
             type: 'usage',
             usage: {
-              inputTokens: j.message.usage.input_tokens ?? 0,
+              inputTokens: j.message.usage.input_tokens,
+              outputTokens: j.message.usage.output_tokens,
               cacheReadTokens: j.message.usage.cache_read_input_tokens,
               cacheWriteTokens: j.message.usage.cache_creation_input_tokens,
             },
@@ -330,10 +331,10 @@ export class AnthropicStreamDecoder {
         break;
       case 'message_delta':
         if (j.delta?.stop_reason) out.push({ type: 'stop', stopReason: mapStop(j.delta.stop_reason) });
-        if (j.usage)
+        if (j.usage?.output_tokens != null)
           out.push({
             type: 'usage',
-            usage: { outputTokens: j.usage.output_tokens ?? 0 },
+            usage: { outputTokens: j.usage.output_tokens },
           });
         break;
       case 'message_stop':
@@ -355,7 +356,7 @@ export class AnthropicStreamEncoder {
   private open = new Map<number, number>(); // IR index → anthropic index
   private kinds = new Map<number, string>();
   private inputTokens = 0;
-  private outputTokens = 0;
+  private outputTokens?: number;
   private started = false;
   private stopReason: IRResponse['stopReason'] = 'end_turn';
   private thinkingBuf = new Map<number, string>();
@@ -431,8 +432,8 @@ export class AnthropicStreamEncoder {
         return out;
       }
       case 'usage':
-        if (e.usage.inputTokens) this.inputTokens = e.usage.inputTokens;
-        if (e.usage.outputTokens) this.outputTokens = e.usage.outputTokens;
+        if (e.usage.inputTokens != null) this.inputTokens = e.usage.inputTokens;
+        if (e.usage.outputTokens != null) this.outputTokens = e.usage.outputTokens;
         return '';
       case 'stop':
         this.stopReason = e.stopReason;
@@ -468,7 +469,7 @@ export class AnthropicStreamEncoder {
     out += this.ev('message_delta', {
       type: 'message_delta',
       delta: { stop_reason: this.stopReason, stop_sequence: null },
-      usage: { output_tokens: this.outputTokens || 1 },
+      usage: { output_tokens: this.outputTokens ?? 1 },
     });
     out += this.ev('message_stop', { type: 'message_stop' });
     return out;

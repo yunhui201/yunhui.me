@@ -17,7 +17,7 @@ await build({ stdin: { contents: [
 ].map((file) => `export * from ${JSON.stringify(path.join(root, file).replaceAll('\\', '/'))};`).join('\n'),
   resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: bundle });
 const { AuroraStore, GatewayServer, Router, fetchCloudCatalog, validateCloudCatalog, importCloudProviders, applyMiddleware, parseClientRequest,
-  encodeAnthropicRequest, createEncoder, buildUpstreamHttp, parseUpstreamJson, buildClientJson } = createRequire(import.meta.url)(bundle);
+  encodeAnthropicRequest, createDecoder, createEncoder, buildUpstreamHttp, parseUpstreamJson, buildClientJson } = createRequire(import.meta.url)(bundle);
 let checks = 0;
 const check = (name, assertion) => { assertion(); checks++; console.log(`PASS ${name}`); };
 let requests = [];
@@ -35,6 +35,16 @@ const upstream = http.createServer(async (req, res) => {
   for await (const chunk of req) chunks.push(chunk);
   const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
   requests.push({ body, key: req.headers.authorization });
+  if (body.model === 'sub2api-sse-fixture' && body.stream) {
+    const events = [
+      { choices: [{ delta: { tool_calls: [{ id: 'fixture-call', function: { name: 'look', arguments: '{"city":' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ function: { name: 'up', arguments: '"上海"}' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ id: 'fixture-no-args', function: { name: 'clock' } }] } }] },
+    ];
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('') + 'data: [DONE]\n\n');
+    return;
+  }
   if (body.model === 'header-error' || body.model === 'header-stream-error') {
     const message = ['Rejected', req.headers.authorization, String(req.headers.authorization).replace(/^Bearer\s+/i, ''),
       req.headers['x-vendor-secret'], req.headers['x-custom-auth'], String(req.headers['x-custom-auth']).replace(/^Basic\s+/i, ''), req.headers['x-short']].join(' ');
@@ -249,6 +259,95 @@ try {
   check('native thinking signatures are preserved', () => assert.ok(signatureEvent.includes('authentic-signature')));
 
   const eventsFrom = (text) => text.split('\n').filter((line) => line.startsWith('data: ')).map((line) => JSON.parse(line.slice(6)));
+  const protocolContext = { requestId: 'response-test', model: 'test-model', clientModel: 'test-model' };
+  const sub2api = store.saveProvider({ presetId: 'sub2api', format: 'openai-chat', baseUrl: upstreamUrl + '/v1', models: [{ id: 'sub2api-sse-fixture' }],
+    apiKeys: [{ id: 'fixture', label: 'fixture', key: 'fixture-group-key', enabled: true, weight: 1 }] });
+  const bridged = await post('/v1/responses', { model: `${sub2api.id}/sub2api-sse-fixture`, input: '并行查询', stream: true });
+  const bridgedFrames = eventsFrom(await bridged.text());
+  check('The running gateway flushes both unindexed calls on an upstream DONE-only stream', () => {
+    assert.equal(bridged.status, 200); assert.equal(bridgedFrames.at(-1).type, 'response.completed');
+    assert.deepEqual(bridgedFrames.at(-1).response.output.map(item => [item.call_id, item.name, item.arguments]), [
+      ['fixture-call', 'lookup', '{"city":"上海"}'], ['fixture-no-args', 'clock', ''],
+    ]);
+    assert.equal(requests.at(-1).key, 'Bearer fixture-group-key');
+  });
+  const decode = (format, frames) => {
+    const decoder = createDecoder(format);
+    return frames.flatMap(frame => decoder.decode({ data: typeof frame === 'string' ? frame : JSON.stringify(frame) }) || []);
+  };
+  const encode = (format, events) => {
+    const encoder = createEncoder(format, protocolContext);
+    return events.map(event => encoder.push(event)).join('') + encoder.end();
+  };
+  const toolChunk = (...calls) => ({ choices: [{ delta: { tool_calls: calls } }] });
+  const chatEnd = reason => ({ choices: [{ delta: {}, finish_reason: reason }] });
+  check('Sub2API parallel calls without indices retain independent IDs, split names and arguments', () => {
+    const events = decode('openai-chat', [
+      toolChunk({ id: 'lookup-a', function: { name: 'look_', arguments: '{' } }),
+      toolChunk({ function: { name: 'up', arguments: '"city":' } }),
+      toolChunk({ id: 'read-b', function: { name: 'read', arguments: '{"page":' } }),
+      toolChunk({ id: 'lookup-a', function: { arguments: '"武汉"}' } }),
+      toolChunk({ id: 'read-b', function: { arguments: '2}' } }), chatEnd('tool_calls'),
+    ]);
+    const response = eventsFrom(encode('openai-responses', events)).at(-1).response;
+    assert.deepEqual(response.output.map(item => [item.call_id, item.name, JSON.parse(item.arguments)]).sort(), [
+      ['lookup-a', 'look_up', { city: '武汉' }], ['read-b', 'read', { page: 2 }],
+    ]);
+  });
+  check('Explicit indices, anonymous continuations and argument-free tools survive a DONE sentinel', () => {
+    const events = decode('openai-chat', [
+      toolChunk({ index: 7, id: 'a', function: { name: 'first', arguments: '{' } }, { index: 2, id: 'b', function: { name: 'sec' } }),
+      toolChunk({ function: { name: 'ond' } }), toolChunk({ index: 7, function: { arguments: '}' } }), '[DONE]',
+    ]);
+    const calls = eventsFrom(encode('openai-responses', events)).at(-1).response.output;
+    assert.deepEqual(calls.map(item => [item.call_id, item.name, item.arguments]), [['a', 'first', '{}'], ['b', 'second', '']]);
+  });
+  check('A declared tool streams arguments before finish without mistaking a name prefix for the full name', () => {
+    const decoder = createDecoder('openai-chat', ['read', 'read_page']);
+    const first = decoder.decode({ data: JSON.stringify(toolChunk({ id: 'call-A', function: { name: 'read', arguments: '{' } })) });
+    assert.ok(!first.some(event => event.type === 'tool_start'));
+    const second = decoder.decode({ data: JSON.stringify(toolChunk({ function: { name: '_page', arguments: '"page":1}' } })) });
+    assert.equal(second[0].name, 'read_page'); assert.equal(second.slice(1).map(event => event.json).join(''), '{"page":1}');
+  });
+  check('Responses history keeps object arguments, assistant text and tool results in one correlated Chat turn', () => {
+    const history = parseClientRequest('openai-responses', { input: [
+      { role: 'user', content: '查天气' }, { type: 'function_call', call_id: 'toolu_weather', name: 'weather', arguments: { city: '上海' } },
+      { role: 'assistant', content: '正在查询' }, { type: 'function_call_output', call_id: 'toolu_weather', output: '晴' },
+      { role: 'assistant', content: '上海是晴天' },
+    ] });
+    const wire = JSON.parse(buildUpstreamHttp(history, { format: 'openai-chat', baseUrl: 'https://relay.test', apiKey: 'test', model: 'model' }, 'openai-responses').body);
+    assert.deepEqual(wire.messages.map(message => message.role), ['user', 'assistant', 'tool', 'assistant']);
+    const call = wire.messages[1].tool_calls[0];
+    assert.equal(wire.messages[1].content, '正在查询'); assert.deepEqual(JSON.parse(call.function.arguments), { city: '上海' });
+    assert.equal(call.id, wire.messages[2].tool_call_id); assert.equal(wire.messages[3].content, '上海是晴天');
+  });
+  check('Length-limited Chat streams and incomplete Responses round-trip without losing terminal usage', () => {
+    const usage = { input_tokens: 12, output_tokens: 5, input_tokens_details: { cached_tokens: 4 } };
+    const terminal = eventsFrom(encode('openai-responses', decode('openai-chat', [
+      { choices: [{ delta: { content: '部分回答' } }] }, chatEnd('length'), { choices: [], usage: { prompt_tokens: 12, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 4 } } },
+    ]))).at(-1);
+    assert.equal(terminal.type, 'response.incomplete'); assert.equal(terminal.response.incomplete_details.reason, 'max_output_tokens');
+    const events = decode('openai-responses', [terminal]);
+    assert.ok(events.some(event => event.type === 'usage' && event.usage.inputTokens === 12 && event.usage.outputTokens === 5 && event.usage.cacheReadTokens === 4));
+    assert.ok(events.some(event => event.type === 'stop' && event.stopReason === 'max_tokens'));
+    const parsed = parseUpstreamJson('openai-responses', { ...terminal.response, usage });
+    assert.equal(buildClientJson('openai-chat', parsed, protocolContext).choices[0].finish_reason, 'length');
+  });
+  check('Empty later metadata does not erase previously reported Anthropic or Gemini token counts', () => {
+    for (const [format, frames] of [
+      ['anthropic', [{ type: 'message_start', message: { usage: { input_tokens: 13, output_tokens: 3 } } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: {} }]],
+      ['gemini', [{ usageMetadata: { promptTokenCount: 13, candidatesTokenCount: 3 } }, { candidates: [{ finishReason: 'STOP' }], usageMetadata: {} }]],
+    ]) {
+      const events = decode(format, frames);
+      const responsesUsage = eventsFrom(encode('openai-responses', events)).at(-1).response.usage;
+      assert.equal(responsesUsage.input_tokens, 13, format); assert.equal(responsesUsage.output_tokens, 3, format);
+      const chatUsage = eventsFrom(encode('openai-chat', events).replace('data: [DONE]', '')).at(-1).usage;
+      assert.equal(chatUsage.prompt_tokens, 13, format); assert.equal(chatUsage.completion_tokens, 3, format);
+    }
+    const partial = decode('anthropic', [{ type: 'message_start', message: { usage: { input_tokens: 13, output_tokens: 3 } } }, { type: 'message_delta', usage: { output_tokens: 9 } }]);
+    const usage = eventsFrom(encode('openai-chat', partial).replace('data: [DONE]', '')).at(-1).usage;
+    assert.deepEqual([usage.prompt_tokens, usage.completion_tokens, usage.total_tokens], [13, 9, 22]);
+  });
   const responsesEncoder = createEncoder('openai-responses', { requestId: 'resp-test', model: 'model', clientModel: 'model' });
   let responseEvents = responsesEncoder.push({ type: 'start', id: 'upstream', model: 'model' });
   responseEvents += responsesEncoder.push({ type: 'start', id: 'duplicate', model: 'model' });

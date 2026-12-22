@@ -59,6 +59,22 @@ try {
     assert.equal(m.parseProviderBalance('sub2api', { mode: 'unrestricted', subscription: {}, remaining: -1 }, p)[0].unlimited, true);
     assert.throws(() => m.parseProviderBalance('sub2api', { mode: 'unrestricted', remaining: 10, usage: { total: { cost: 100 } } }, p), /未提供/);
   });
+  await check('Sub2API preset queries only its own deployment prefix with the group key and honors opt-out', async () => {
+    const store = fresh();
+    const saved = provider(store, { presetId: 'sub2api', baseUrl: 'https://relay.test/instance/v1', apiKeys: [key('group', 'fixture-group-key')] });
+    const balance = await m.providerBalance(store, { providerId: saved.id }, async (url, options) => {
+      assert.equal(url, 'https://relay.test/instance/v1/usage'); assert.equal(options.headers.authorization, 'Bearer fixture-group-key');
+      return response({ mode: 'unrestricted', balance: 6 });
+    });
+    assert.equal(balance.adapter, 'sub2api'); assert.equal(balance.items[0].entries[0].remaining, 6);
+    assert.equal(m.detectBalanceAdapter({ ...saved, balanceQuery: { adapter: 'disabled' } }), 'disabled');
+    assert.equal(m.detectBalanceAdapter({ ...saved, presetId: undefined, name: 'Sub2API' }), 'auto');
+    store.saveProvider({ id: saved.id, format: 'gemini', baseUrl: 'https://relay.test/instance/v1beta' });
+    const gemini = await m.providerBalance(store, { providerId: saved.id }, async url => {
+      assert.equal(url, 'https://relay.test/instance/v1/usage'); return response({ mode: 'unrestricted', balance: 2 });
+    });
+    assert.equal(gemini.items[0].entries[0].remaining, 2);
+  });
   await check('New API quota points require verified site units and never masquerade as an account wallet', () => {
     const p = { baseUrl: 'https://relay.test/prefix/v1' }, token = { success: true, data: { object: 'token_usage', unlimited_quota: false, total_available: 1000000, total_granted: 1500000, total_used: 500000 } };
     const points = m.parseProviderBalance('newapi', token, p)[0]; assert.equal(points.currency, 'POINTS'); assert.equal(points.remaining, 1000000); assert.equal(points.scope, 'key');

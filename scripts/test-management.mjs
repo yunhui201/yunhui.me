@@ -30,10 +30,11 @@ try {
  check('A fresh profile contains no demo suppliers, routes, client connections or synthetic usage',()=>{assert.deepEqual(defaults.listProviders(),[]);assert.deepEqual(defaults.listGroups(),[]);assert.deepEqual(defaults.listAgents(),{});assert.deepEqual(defaults.readUsage(),[]);assert.deepEqual(activeRequests(defaults),[]);assert.equal(summarizeUsage(defaults.readUsage()).totals.calls,0);});
  const custom=catalogPresets(defaults).filter(p=>p.customBaseUrl);
  check('Every custom-address template starts without example endpoints, credentials or invented models',()=>{
-  assert.equal(custom.length,4);
+  assert.deepEqual(custom.map(p=>p.id).sort(),['azure-openai','relay-anthropic','relay-gemini','relay-openai','sub2api']);
   for(const preset of custom){assert.equal(preset.baseUrl,'');assert.equal(preset.customBaseUrl,true);assert.deepEqual(preset.models,[]);const p=defaults.saveProvider({presetId:preset.id});assert.equal(p.baseUrl,'');assert.deepEqual(p.models,[]);assert.ok(p.apiKeys.every(k=>k.key===''));}
   const seed=JSON.parse(fs.readFileSync(path.join(process.cwd(),'server','seed-catalog.json'),'utf8')).providers.filter(p=>p.customBaseUrl);
-  assert.equal(seed.length,custom.length);assert.ok(seed.every(p=>p.baseUrl===''));
+  assert.deepEqual(seed.map(p=>p.key).sort(),custom.map(p=>p.id).sort());assert.ok(seed.every(p=>p.baseUrl===''));
+  assert.equal(defaults.listProviders().find(provider=>provider.presetId==='sub2api').format,'openai-responses');
  });
  check('Legacy custom catalog placeholders are cleared while real custom endpoints remain intact',()=>{
   const template={key:'relay',name:'Custom relay',format:'openai-chat',customBaseUrl:true,models:[]};

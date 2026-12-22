@@ -16,6 +16,7 @@ final class MemberError extends RuntimeException
 
 final class MemberService
 {
+    private const GROUP_FORMATS = ['openai' => 'openai-responses', 'anthropic' => 'anthropic', 'gemini' => 'gemini', 'deepseek' => 'openai-chat', 'grok' => 'openai-chat', 'kimi' => 'openai-chat'];
     private const GIFT_POLICY_KEY = 'welcome_gift_policy';
     private const GIFT_AMOUNT_CHECK = "CHECK(typeof(amount_cents)='integer' AND amount_cents BETWEEN 1 AND 1000000)";
     private const CAMPAIGN = 'aurora-first-member-v1';
@@ -798,7 +799,7 @@ final class MemberService
         foreach ($groups as $group) {
             if (!is_array($group) || !is_int($group['id'] ?? null) || !is_string($group['platform'] ?? null) || ($group['status'] ?? '') !== 'active') continue;
             $result[] = ['id' => $group['id'], 'name' => (string)($group['name'] ?? ''), 'platform' => $group['platform'],
-                'supported' => in_array($group['platform'], ['anthropic', 'openai', 'gemini', 'deepseek', 'grok'], true),
+                'supported' => isset(self::GROUP_FORMATS[$group['platform']]),
                 'rateMultiplier' => (float)($group['rate_multiplier'] ?? 1)];
         }
         return $result;
@@ -830,7 +831,7 @@ final class MemberService
         if (($entry['key'] ?? '') !== $key || ($entry['user_id'] ?? null) !== $profile['id'] || ($entry['group_id'] ?? null) !== $groupId || ($entry['status'] ?? '') !== 'active') {
             throw new MemberError('KEY_REVIEW_REQUIRED', '客户端密钥状态不符，请到会员站点核对', 409);
         }
-        $format = ['openai' => 'openai-responses', 'anthropic' => 'anthropic', 'gemini' => 'gemini', 'deepseek' => 'openai-chat', 'grok' => 'openai-chat'][$selected['platform']];
+        $format = self::GROUP_FORMATS[$selected['platform']];
         return ['ok' => true, 'apiKey' => $key, 'id' => $entry['id'], 'memberId' => $profile['id'], 'name' => '云汇会员', 'group' => $selected,
             'baseUrl' => $this->config['origin'] . ($format === 'gemini' ? '' : '/v1'), 'format' => $format];
     }

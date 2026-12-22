@@ -227,13 +227,13 @@ export class GeminiStreamDecoder {
         this.sentTool = true;
       }
     }
-    if (j.usageMetadata)
+    if (j.usageMetadata && [j.usageMetadata.promptTokenCount, j.usageMetadata.candidatesTokenCount, j.usageMetadata.cachedContentTokenCount].some(value => value != null))
       out.push({
         type: 'usage',
         usage: {
-          inputTokens: j.usageMetadata.promptTokenCount ?? 0,
+          inputTokens: j.usageMetadata.promptTokenCount,
           cacheReadTokens: j.usageMetadata.cachedContentTokenCount,
-          outputTokens: j.usageMetadata.candidatesTokenCount ?? 0,
+          outputTokens: j.usageMetadata.candidatesTokenCount,
         },
       });
     if (cand?.finishReason) {

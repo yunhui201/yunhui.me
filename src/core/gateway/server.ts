@@ -809,7 +809,7 @@ export class GatewayServer {
       throw new Error('上游没有返回 SSE 流，请检查供应商协议和流式支持');
     }
     const encoder = createEncoder(proto, { requestId, model: cand.model, clientModel: ir.model, upstreamFormat: cand.provider.format });
-    const decoder = createDecoder(cand.provider.format);
+    const decoder = createDecoder(cand.provider.format, ir.tools.map(tool => tool.name).filter(name => typeof name === 'string'));
     const parser = new SseParser();
     const usage: Usage = { inputTokens: 0, outputTokens: 0 };
     let firstByte = 0;
@@ -866,7 +866,7 @@ export class GatewayServer {
             }
           } catch { /* usage observation must not alter opaque upstream events */ }
         }
-        if (decoder.isDone(evt.data)) { terminal = true; continue; }
+        if (decoder.isDone(evt.data)) terminal = true;
         const events = decoder.decode(evt);
         if (!events) continue;
         for (let e of events) {

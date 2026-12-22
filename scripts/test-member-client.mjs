@@ -42,8 +42,9 @@ function fixture(label) {
     { id: 10, name: 'DeepSeek', platform: 'deepseek', supported: true },
     { id: 11, name: 'Grok', platform: 'grok', supported: true },
     { id: 12, name: 'Unknown', platform: 'future', supported: false },
+    { id: 13, name: 'Kimi', platform: 'kimi', supported: true },
   ];
-  const formats = { openai: 'openai-responses', anthropic: 'anthropic', gemini: 'gemini', deepseek: 'openai-chat', grok: 'openai-chat' };
+  const formats = { openai: 'openai-responses', anthropic: 'anthropic', gemini: 'gemini', deepseek: 'openai-chat', grok: 'openai-chat', kimi: 'openai-chat' };
   globalThis.fetch = async (url, options) => {
     const parsed = new URL(url);
     assert.equal(parsed.origin, 'https://yunhui.me'); assert.equal(parsed.pathname, '/member.php'); assert.equal(options.redirect, 'error');
@@ -198,13 +199,13 @@ try {
   });
   await test('each supported group becomes the correct protocol and no key returns to renderer', async () => {
     const f = fixture('protocols'); await login(f);
-    const expected = { 7: 'openai-responses', 8: 'anthropic', 9: 'gemini', 10: 'openai-chat', 11: 'openai-chat' };
+    const expected = { 7: 'openai-responses', 8: 'anthropic', 9: 'gemini', 10: 'openai-chat', 11: 'openai-chat', 13: 'openai-chat' };
     for (const [id, format] of Object.entries(expected)) {
       const r = await f.api.memberAction(f.store, 'member.addProvider', { groupId: Number(id) });
       const provider = f.store.listProviders().find(p => p.id === r.providerId); assert.equal(provider.format, format); assert(!JSON.stringify(r).includes('sk-user-'));
     }
     await assert.rejects(() => f.api.memberAction(f.store, 'member.addProvider', { groupId: 12 }), /协议无效/);
-    assert.equal(f.store.listProviders().length, 5);
+    assert.equal(f.store.listProviders().length, Object.keys(expected).length);
   });
   await test('repeated add deduplicates keys and explicitly re-enables the chosen key', async () => {
     const f = fixture('deduplicate'); await login(f);

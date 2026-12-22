@@ -33,7 +33,7 @@ function fixture(string $directory, string $mode = '', ?callable $intercept = nu
             if ($mode === 'invalid-balance') $profile['balance'] = 'unavailable';
             return $okay($profile);
         }
-        if ($path === '/groups/available') return $okay([['id' => 7, 'name' => 'OpenAI', 'platform' => 'openai', 'status' => 'active', 'rate_multiplier' => 1], ['id' => 8, 'name' => 'Claude', 'platform' => 'anthropic', 'status' => 'active']]);
+        if ($path === '/groups/available') return $okay([['id' => 7, 'name' => 'OpenAI', 'platform' => 'openai', 'status' => 'active', 'rate_multiplier' => 1], ['id' => 8, 'name' => 'Claude', 'platform' => 'anthropic', 'status' => 'active'], ['id' => 13, 'name' => 'Kimi', 'platform' => 'kimi', 'status' => 'active']]);
         if (str_starts_with($path, '/keys?')) {
             if (!$userId) throw new RuntimeException('Keys must use user auth');
             $q = $upstream->prepare('SELECT * FROM keys WHERE user_id=?'); $q->execute([$userId]);
@@ -307,6 +307,8 @@ $test('user-scoped API key, allowed group and stable retries', static function (
     $again = $service->handle('create-client-key', ['groupId' => 7], $credentials);
     check($first['apiKey'] === $again['apiKey'] && $first['format'] === 'openai-responses', 'stable key');
     check((int)upstreamDb($dir)->query('SELECT COUNT(*) FROM keys')->fetchColumn() === 1, 'one user key');
+    $kimi = $service->handle('create-client-key', ['groupId' => 13], $credentials);
+    check($kimi['group']['supported'] && $kimi['format'] === 'openai-chat' && $kimi['group']['id'] === 13 && $kimi['apiKey'] !== $first['apiKey'], 'dedicated Kimi group key');
     check(!str_contains(json_encode($service->handle('status', [], $credentials)), 'sk-yunhui-'), 'status does not reveal key');
 });
 $test('key creation business denials do not masquerade as an expired member login', static function ($dir): void {

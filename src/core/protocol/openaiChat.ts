@@ -164,7 +164,7 @@ export function encodeOpenAIChatRequest(ir: IRRequest, opt: ChatEncodeOptions): 
         else if (b.type === 'thinking') reasoning = (reasoning ? reasoning + '\n' : '') + b.text;
         else if (b.type === 'tool_use')
           toolCalls.push({
-            id: b.id?.startsWith('call_') ? b.id : openaiToolCallId(),
+            id: b.id || openaiToolCallId(),
             type: 'function',
             function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) },
           });
@@ -290,18 +290,43 @@ const THINK_IDX = 0;
 const TEXT_IDX = 1;
 const TOOL_BASE = 2;
 
+type ChatStreamTool = { index: number; id?: string; name: string; pendingArgs: string; announced: boolean };
+
 export class OpenAIChatStreamDecoder {
-  private toolIndex = new Map<number, number>();
+  private started = false;
+  private tools: ChatStreamTool[] = [];
+  private byIndex = new Map<number, number>();
+  private byId = new Map<string, number>();
+  private lastTool?: number;
+  private finished = false;
+
+  constructor(private declaredTools: string[] = []) {}
+
+  private announce(tool: ChatStreamTool, out: StreamEvent[]) {
+    if (tool.announced) return;
+    tool.announced = true;
+    out.push({ type: 'tool_start', index: tool.index, id: tool.id || openaiToolCallId(), name: tool.name || 'tool' });
+    if (tool.pendingArgs) {
+      out.push({ type: 'tool_delta', index: tool.index, json: tool.pendingArgs });
+      tool.pendingArgs = '';
+    }
+  }
 
   push(_event: string | undefined, data: string): StreamEvent[] {
-    if (!data || data === '[DONE]') return [];
+    const out: StreamEvent[] = [];
+    if (data === '[DONE]') {
+      for (const tool of this.tools) this.announce(tool, out);
+      if (!this.finished && this.tools.length) out.push({ type: 'stop', stopReason: 'tool_use' });
+      this.finished = true;
+      return out;
+    }
+    if (!data) return out;
     let j: any;
     try {
       j = JSON.parse(data);
     } catch {
       return [];
     }
-    const out: StreamEvent[] = [];
     if (j.error) return [{ type: 'error', message: j.error.message ?? '上游返回流式错误' }];
     if (!this.started) {
       this.started = true;
@@ -315,33 +340,39 @@ export class OpenAIChatStreamDecoder {
     if (typeof delta.content === 'string' && delta.content)
       out.push({ type: 'text_delta', index: TEXT_IDX, text: delta.content });
 
-    for (const tc of delta.tool_calls ?? []) {
-      const up = tc.index ?? 0;
-      if (!this.toolIndex.has(up)) {
-        this.toolIndex.set(up, TOOL_BASE + up);
-        out.push({
-          type: 'tool_start',
-          index: TOOL_BASE + up,
-          id: tc.id ?? openaiToolCallId(),
-          name: tc.function?.name ?? 'tool',
-        });
+    for (const call of delta.tool_calls ?? []) {
+      const indexed = Number.isInteger(call.index) && call.index >= 0;
+      const id = typeof call.id === 'string' && call.id ? call.id : undefined;
+      const slot = (indexed ? this.byIndex.get(call.index) : undefined) ?? (id ? this.byId.get(id) : undefined)
+        ?? (!indexed && !id ? this.lastTool : undefined) ?? this.tools.length;
+      const tool = this.tools[slot] ??= { index: TOOL_BASE + slot, name: '', pendingArgs: '', announced: false };
+      this.lastTool = slot;
+      if (indexed) this.byIndex.set(call.index, slot);
+      if (id) { this.byId.set(id, slot); tool.id ??= id; }
+      if (!tool.announced && typeof call.function?.name === 'string' && call.function.name) {
+        tool.name += call.function.name;
+        if (tool.id && this.declaredTools.includes(tool.name) && !this.declaredTools.some(name => name !== tool.name && name.startsWith(tool.name))) this.announce(tool, out);
       }
-      const irIdx = this.toolIndex.get(up)!;
-      if (tc.function?.arguments)
-        out.push({ type: 'tool_delta', index: irIdx, json: tc.function.arguments });
+      const fragment = call.function?.arguments;
+      if (typeof fragment === 'string' && fragment) {
+        if (tool.announced) out.push({ type: 'tool_delta', index: tool.index, json: fragment });
+        else tool.pendingArgs += fragment;
+      }
     }
 
     if (j.usage)
       out.push({
         type: 'usage',
         usage: {
-          inputTokens: j.usage.prompt_tokens ?? 0,
-          outputTokens: j.usage.completion_tokens ?? 0,
+          inputTokens: j.usage.prompt_tokens,
+          outputTokens: j.usage.completion_tokens,
           cacheReadTokens: j.usage.prompt_tokens_details?.cached_tokens ?? j.usage.prompt_cache_hit_tokens,
           cacheWriteTokens: j.usage.cache_creation_input_tokens,
         },
       });
-    if (choice?.finish_reason)
+    if (choice?.finish_reason) {
+      this.finished = true;
+      for (const tool of this.tools) this.announce(tool, out);
       out.push({
         type: 'stop',
         stopReason:
@@ -351,10 +382,9 @@ export class OpenAIChatStreamDecoder {
               ? 'tool_use'
               : 'end_turn',
       });
+    }
     return out;
   }
-
-  private started = false;
 }
 
 /* ============================ 流式编码 ============================ */
@@ -421,10 +451,10 @@ export class OpenAIChatStreamEncoder {
       }
       case 'usage':
         this.usage = {
-          prompt_tokens: e.usage.inputTokens ?? 0,
-          completion_tokens: e.usage.outputTokens ?? 0,
-          total_tokens: (e.usage.inputTokens ?? 0) + (e.usage.outputTokens ?? 0),
+          prompt_tokens: e.usage.inputTokens ?? this.usage?.prompt_tokens ?? 0,
+          completion_tokens: e.usage.outputTokens ?? this.usage?.completion_tokens ?? 0,
         };
+        this.usage.total_tokens = this.usage.prompt_tokens + this.usage.completion_tokens;
         return '';
       case 'stop':
         this.finish =

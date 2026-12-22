@@ -187,7 +187,7 @@ export async function memberAction(store: AuroraStore, action: string, payload: 
       const key = result.apiKey || result.key;
       if (typeof key !== 'string' || !key) throw new Error('会员服务没有返回客户端 API Key');
       const baseUrl = new URL(result.baseUrl);
-      const formats: Record<string, string> = { openai: 'openai-responses', anthropic: 'anthropic', gemini: 'gemini', deepseek: 'openai-chat', grok: 'openai-chat' };
+      const formats: Record<string, string> = { openai: 'openai-responses', anthropic: 'anthropic', gemini: 'gemini', deepseek: 'openai-chat', grok: 'openai-chat', kimi: 'openai-chat' };
       if (baseUrl.origin !== 'https://api.yunhui.me' || baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash
         || !formats[result.group?.platform] || formats[result.group.platform] !== result.format || !Number.isSafeInteger(result.memberId) || result.memberId < 1
         || !Number.isSafeInteger(result.group?.id) || result.group.id < 1

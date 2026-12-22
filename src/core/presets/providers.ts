@@ -1102,6 +1102,22 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     models: [],
   },
 
+  {
+    id: 'sub2api',
+    name: 'Sub2API',
+    nameZh: 'Sub2API 自建网关',
+    vendor: 'Sub2API',
+    region: 'relay',
+    format: 'openai-responses',
+    baseUrl: '',
+    color: '#0f766e',
+    icon: '🔗',
+    customBaseUrl: true,
+    docs: 'https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.26',
+    note: '填写自己的实例地址和分组 API Key（非管理密钥），按分组选协议，再同步实际可用模型。',
+    models: [],
+  },
+
   /* ------------------------------ 订阅通道 ------------------------------ */
   {
     id: 'claude-subscription',

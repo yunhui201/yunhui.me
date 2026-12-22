@@ -5,6 +5,7 @@ require_once __DIR__ . '/member_service.php';
 
 final class CatalogSyncService
 {
+    public const PLATFORMS_BY_FORMAT = ['openai-responses' => ['openai'], 'openai-chat' => ['openai', 'deepseek', 'grok', 'kimi'], 'anthropic' => ['anthropic'], 'gemini' => ['gemini']];
     private array $config;
     private string $directory;
     private $transport;
@@ -185,7 +186,7 @@ final class CatalogSyncService
             if ($index === null) throw new MemberError('PROVIDER_NOT_FOUND', '请先在供应商目录建立云汇供应商');
             $provider = $catalog['providers'][$index];
             if (parse_url((string)($provider['baseUrl'] ?? ''), PHP_URL_HOST) !== 'api.yunhui.me') throw new MemberError('WRONG_PROVIDER', '只能为云汇供应商添加候选模型');
-            $platforms = ['openai-responses' => ['openai'], 'openai-chat' => ['openai', 'deepseek', 'grok'], 'anthropic' => ['anthropic'], 'gemini' => ['gemini']][$provider['format'] ?? ''] ?? [];
+            $platforms = self::PLATFORMS_BY_FORMAT[$provider['format'] ?? ''] ?? [];
             $allowed = [];
             foreach (($discovery['models'] ?? []) as $model) if (in_array($model['platform'] ?? '', $platforms, true)) $allowed[$model['id']] = true;
             foreach ($ids as $id) if (!self::validModel($id) || !isset($allowed[$id])) throw new MemberError('INVALID_SELECTION', '所选模型不在该协议的当前候选目录中');

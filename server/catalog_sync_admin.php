@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/lib.php';
+require_once __DIR__ . '/catalog_sync.php';
 boot_session();
 if (!is_logged_in()) { header('Location: index.php'); exit; }
 header('Cache-Control: no-store, private');
@@ -16,6 +17,7 @@ $providerChoices = array_map(static fn($p): array => ['key' => $p['key'], 'name'
 <script>
 const csrf = <?= json_encode(csrf_token(), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 const providers = <?= json_encode($providerChoices, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+const platformsByFormat = <?= json_encode(CatalogSyncService::PLATFORMS_BY_FORMAT, JSON_THROW_ON_ERROR) ?>;
 let state={catalog:{models:[],groups:[]},status:{}};const selected=new Set();let busy=false;
 const byId=id=>document.getElementById(id);
 function message(text){byId('message').textContent=text;byId('message').style.display='block'}
@@ -25,7 +27,7 @@ function render(){const status=state.status||{};byId('last').textContent=status.
 async function load(){state=await api('catalog.sync.status');const previous=byId('platform').value;byId('platform').replaceChildren(new Option('全部平台',''));for(const p of [...new Set((state.catalog.models||[]).map(m=>m.platform))])byId('platform').add(new Option(p,p));byId('platform').value=previous;render()}
 async function run(fn){if(busy)return;busy=true;byId('sync').disabled=byId('add').disabled=true;try{await fn()}catch(e){message(e.message)}finally{busy=false;byId('sync').disabled=byId('add').disabled=false}}
 byId('sync').onclick=()=>run(async()=>{message('正在从上游读取模型目录…');const r=await api('catalog.sync.run',{});message(r.message);await load()});
-byId('add').onclick=()=>run(async()=>{const provider=providers.find(p=>p.key===byId('provider').value);if(!provider)throw new Error('请先在供应商目录建立云汇供应商');const platforms={'openai-responses':['openai'],'openai-chat':['openai','deepseek','grok'],'anthropic':['anthropic'],'gemini':['gemini']}[provider.format]||[];const models=(state.catalog.models||[]).filter(m=>selected.has(m.platform+':'+m.id));if(models.some(m=>!platforms.includes(m.platform)))throw new Error('选择中包含与目标供应商协议不兼容的平台，请按平台筛选后添加');const r=await api('catalog.sync.select',{providerKey:provider.key,ids:[...new Set(models.map(m=>m.id))]});selected.clear();if(r.warning){message('已向精选加入 '+r.added+' 个模型。'+r.warning);render();return}message('已向精选加入 '+r.added+' 个模型，原有手工字段已保留。');await load()});
+byId('add').onclick=()=>run(async()=>{const provider=providers.find(p=>p.key===byId('provider').value);if(!provider)throw new Error('请先在供应商目录建立云汇供应商');const platforms=platformsByFormat[provider.format]||[];const models=(state.catalog.models||[]).filter(m=>selected.has(m.platform+':'+m.id));if(models.some(m=>!platforms.includes(m.platform)))throw new Error('选择中包含与目标供应商协议不兼容的平台，请按平台筛选后添加');const r=await api('catalog.sync.select',{providerKey:provider.key,ids:[...new Set(models.map(m=>m.id))]});selected.clear();if(r.warning){message('已向精选加入 '+r.added+' 个模型。'+r.warning);render();return}message('已向精选加入 '+r.added+' 个模型，原有手工字段已保留。');await load()});
 for(const p of providers)byId('provider').add(new Option(p.name+' · '+p.format,p.key));byId('search').oninput=render;byId('platform').onchange=render;load().catch(e=>message(e.message));
 </script><footer style="text-align:center;padding:20px;color:#7b8595;font-size:12px"><a href="https://github.com/yunhui201/yunhui.me/tree/main" target="_blank" rel="noopener noreferrer">yunhui.me · 项目源码</a> · <a href="https://github.com/yunhui201/yunhui.me/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 许可</a></footer>
 </body></html>

@@ -19,10 +19,12 @@ function sync_fixture(string $dir, string $mode = '', ?callable $duringRead = nu
                 ['id' => 2, 'name' => 'DeepSeek', 'platform' => 'deepseek', 'status' => 'active'],
                 ['id' => 3, 'name' => 'disabled', 'platform' => 'openai', 'status' => 'inactive']];
             if ($mode === 'too-many') $groups = array_fill(0, 33, $groups[0]);
+            if ($mode === 'kimi') $groups[1]['platform'] = 'kimi';
             return ['status' => 200, 'body' => ['code' => 0, 'data' => $groups]];
         }
         if (!preg_match('~^/admin/groups/([12])/model-allowlist-candidates$~', $path, $match)) throw new RuntimeException('Unexpected upstream endpoint: ' . $path);
         $ids = $match[1] === '1' ? ['gpt-6', 'gpt-6.1-sol', 'gpt-4-old', '*', 'bad<script>', 'gpt-6'] : ['deepseek-flash'];
+        if ($mode === 'kimi' && $match[1] === '2') $ids = ['k3.1-pro'];
         if ($mode === 'empty') $ids = [];
         return ['status' => 200, 'body' => ['code' => 0, 'data' => ['models' => $ids, 'secret' => 'not-public']]];
     });
@@ -65,6 +67,14 @@ $test('wrong platform, unknown ID and wrong vendor rejected', static function ($
     sync_error(fn() => $service->addSelected('yunhui', ['deepseek-flash']), 'INVALID_SELECTION');
     sync_error(fn() => $service->addSelected('yunhui', ['not-real']), 'INVALID_SELECTION');
     sync_error(fn() => $service->addSelected('deepseek', ['deepseek-flash']), 'WRONG_PROVIDER');
+});
+$test('Kimi group candidates require a compatible curated target and do not invent prices', static function ($dir): void {
+    $service = sync_fixture($dir, 'kimi'); $service->sync();
+    sync_error(fn() => $service->addSelected('yunhui', ['k3.1-pro']), 'INVALID_SELECTION');
+    $catalog = read_catalog($dir); $catalog['providers'][0]['format'] = 'openai-chat';
+    file_put_contents($dir . '/catalog.json', json_encode($catalog));
+    assert_sync($service->addSelected('yunhui', ['k3.1-pro'])['added'] === 1, 'Kimi candidate accepted');
+    assert_sync(read_catalog($dir)['providers'][0]['models'][1] === ['id' => 'k3.1-pro'], 'preserve Kimi wire ID and unknown pricing');
 });
 $test('manual removal is suppressed and never resurrected by cron', static function ($dir): void {
     $service = sync_fixture($dir); $service->sync(); $service->addSelected('yunhui', ['gpt-6.1-sol']);

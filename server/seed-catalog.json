@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-11-15T04:57:53.836Z",
+  "updatedAt": "2026-11-29T00:00:00.000Z",
   "providers": [
     {
       "key": "yunhui",
@@ -1199,6 +1199,23 @@
       "tags": [],
       "enabled": true,
       "sort": 143
+    },
+    {
+      "key": "sub2api",
+      "name": "Sub2API 自建网关",
+      "vendor": "Sub2API",
+      "region": "relay",
+      "format": "openai-responses",
+      "baseUrl": "",
+      "color": "#0f766e",
+      "icon": "🔗",
+      "customBaseUrl": true,
+      "docs": "https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.26",
+      "note": "填写自己的实例地址和分组 API Key（非管理密钥），按分组选协议，再同步实际可用模型。",
+      "models": [],
+      "tags": [],
+      "enabled": true,
+      "sort": 144
     }
   ]
 }
