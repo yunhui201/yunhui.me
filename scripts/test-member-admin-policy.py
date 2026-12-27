@@ -159,8 +159,8 @@ return static function (string $method, string $path, array $headers, ?array $bo
         authenticated = build_opener(ProxyHandler({}), HTTPCookieProcessor(cookies), NoRedirect())
         anonymous = build_opener(ProxyHandler({}), NoRedirect())
 
-        def request(path="/member_admin.php", fields=None, client=authenticated, json_body=None):
-            headers, payload = {}, None
+        def request(path="/member_admin.php", fields=None, client=authenticated, json_body=None, extra_headers=None):
+            headers, payload = dict(extra_headers or {}), None
             if fields is not None:
                 payload = urlencode(fields).encode()
                 headers["Content-Type"] = "application/x-www-form-urlencoded"
@@ -203,7 +203,10 @@ return static function (string $method, string $path, array $headers, ?array $bo
                 assert status == 302 and not (ledger / "members.sqlite").exists()
                 passed("unauthenticated GET/POST cannot view or mutate gift policy")
 
-                status, body, _ = request("/api.php?a=login", json_body={"password": password})
+                status, whoami_body, _ = request("/api.php?a=whoami")
+                assert status == 200
+                login_csrf = json.loads(whoami_body)["csrf"]
+                status, body, _ = request("/api.php?a=login", json_body={"password": password}, extra_headers={"X-CSRF": login_csrf})
                 assert status == 200 and json.loads(body)["ok"]
                 status, body, headers = request()
                 form = PolicyForm(body).fields
@@ -228,7 +231,10 @@ return static function (string $method, string $path, array $headers, ?array $bo
                             browser = playwright.chromium.launch(headless=True, channel="msedge")
                         try:
                             context = browser.new_context(locale="zh-CN")
-                            assert context.request.post(origin + "/api.php?a=login", data={"password": password}).ok
+                            whoami_res = context.request.get(origin + "/api.php?a=whoami")
+                            assert whoami_res.ok
+                            browser_csrf = whoami_res.json()["csrf"]
+                            assert context.request.post(origin + "/api.php?a=login", data={"password": password}, headers={"X-CSRF": browser_csrf}).ok
                             page = context.new_page()
                             browser_errors = []
                             page.on("pageerror", lambda error: browser_errors.append(str(error)))

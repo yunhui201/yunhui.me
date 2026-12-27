@@ -137,6 +137,7 @@ export interface UpdateInfo {
   source?: 'github' | 'website';
   releaseUrl?: string;
   assetName?: string;
+  sha256?: string;
 }
 
 export interface LocalAccount {
@@ -379,7 +380,7 @@ export async function call<T = any>(action: string, payload?: any): Promise<T> {
   }
   if (action === 'app.openExternal') {
     const url = new URL(payload.url);
-    if (!['https:', 'http:'].includes(url.protocol)) throw new Error('请在桌面端打开此链接');
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('请在桌面端打开此链接');
     window.open(url.href, '_blank', 'noopener,noreferrer');
     return { ok: true } as T;
   }

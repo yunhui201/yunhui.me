@@ -80,12 +80,11 @@ switch ($action) {
 
     case 'ping': {
         track('ping');
-        config_update(static function (array $cfg): array {
-            $stats = $cfg['stats'] ?? ['pings' => 0, 'installs' => 0];
-            $stats['pings'] = (int)($stats['pings'] ?? 0) + 1;
-            $cfg['stats'] = $stats;
-            return $cfg;
-        });
+        try {
+            stats_record_ping(client_ip());
+        } catch (Throwable $error) {
+            error_log('yunhui.me ping stats write failed: ' . get_class($error));
+        }
         json_out(['ok' => true]);
     }
 

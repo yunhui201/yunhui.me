@@ -34,9 +34,10 @@ if (!in_array($action, $readActions, true) && $method !== 'POST') {
 /* ------------------------------ 登录 ------------------------------ */
 
 if ($action === 'login') {
+    check_csrf();
     $pass = (string)($body['password'] ?? '');
     $cfg = config();
-    $attempt = admin_login_attempt($pass, $cfg['passwordHash'], (string)($_SERVER['REMOTE_ADDR'] ?? '0'));
+    $attempt = admin_login_attempt($pass, $cfg['passwordHash'], client_ip());
     if ($attempt['retryAfter'] > 0) {
         header('Retry-After: ' . $attempt['retryAfter']);
         json_out(['error' => '尝试太频繁，请 ' . $attempt['retryAfter'] . ' 秒后再试'], 429);
@@ -95,9 +96,9 @@ switch ($action) {
             'ok' => true,
             'catalog' => $c,
             'update' => $cfg['update'],
-            'stats' => $cfg['stats'] ?? [],
+            'stats' => stats_read($cfg),
             'siteName' => $cfg['siteName'] ?? '云汇AI 工具箱 云端目录',
-            'publicUrl' => (isset($_SERVER['HTTPS']) ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? ''),
+            'publicUrl' => (is_https_request() ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? ''),
         ]);
     }
 
@@ -235,14 +236,15 @@ switch ($action) {
             if ($newPasswordHash !== null) $cfg['passwordHash'] = $newPasswordHash;
             return $cfg;
         });
+        if ($newPasswordHash !== null) {
+            session_regenerate_id(true);
+            revoke_other_admin_sessions();
+        }
         json_out(['ok' => true]);
     }
 
     case 'stats.reset': {
-        config_update(static function (array $cfg): array {
-            $cfg['stats'] = ['pings' => 0, 'installs' => 0, 'lastPing' => null];
-            return $cfg;
-        });
+        stats_reset();
         json_out(['ok' => true]);
     }
 

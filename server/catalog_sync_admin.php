@@ -3,8 +3,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/catalog_sync.php';
 boot_session();
+send_admin_security_headers(true);
 if (!is_logged_in()) { header('Location: index.php'); exit; }
-header('Cache-Control: no-store, private');
 $providers = array_values(array_filter(catalog()['providers'] ?? [], static fn($p): bool => is_array($p) && parse_url((string)($p['baseUrl'] ?? ''), PHP_URL_HOST) === 'api.yunhui.me'));
 $providerChoices = array_map(static fn($p): array => ['key' => $p['key'], 'name' => $p['name'], 'format' => $p['format']], $providers);
 ?>

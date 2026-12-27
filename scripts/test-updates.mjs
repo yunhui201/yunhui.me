@@ -132,6 +132,13 @@ try {
     for (const target of [{ platform: 'android', arch: 'arm64' }, { platform: 'ios', arch: 'x64' }, { platform: 'mac', arch: 'ia32' }, { platform: 'win', arch: 'mips' }, { ...win, source: 'evil' }, { ...win, minimumVersion: '0.8.0-beta' }]) await assert.rejects(() => m.checkUpdate('0.6.0', target, request));
     assert.equal(requests, 0);
   });
+  await test('websiteUpdate passes through valid sha256 and drops empty or invalid values', () => {
+    const hash = 'c'.repeat(64);
+    assert.equal(m.websiteUpdate(website({ sha256: hash.toUpperCase() }), '0.6.0', win).sha256, hash);
+    assert.equal(m.websiteUpdate(website({ sha256: '' }), '0.6.0', win).sha256, undefined);
+    assert.equal(m.websiteUpdate(website({ sha256: 'bad-hash' }), '0.6.0', win).sha256, undefined);
+    assert.equal(m.websiteUpdate(website({ sha256: hash }), '0.8.0', win).sha256, undefined);
+  });
   console.log(`Updates: ${passed} tests passed`);
 } finally {
   const resolved = path.resolve(scratch);

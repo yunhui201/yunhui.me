@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 boot_session();
+send_admin_security_headers(true);
 $logged = is_logged_in();
 $csrf = csrf_token();
 $cfg = config();
@@ -411,19 +412,24 @@ function render(){
   const rows = document.getElementById('rows');
   rows.innerHTML = list.map(p=>{
     const regionMap={cn:'国内',global:'海外',relay:'中转',local:'本地',subscription:'订阅'};
-    return `<tr data-key="${p.key}">
-      <td><input class="chk" type="checkbox" data-sel="${p.key}" ${selected.has(p.key)?'checked':''}></td>
-      <td><div class="ico" style="color:${p.color||'#6d8cff'}">${p.icon||'◆'}</div></td>
+    const key = esc(p.key);
+    const color = /^#[0-9a-fA-F]{3,8}$/.test(String(p.color||'')) ? esc(p.color) : '#6d8cff';
+    const icon = esc(p.icon||'◆');
+    const proto = esc(fmtProto(p.format));
+    const regionLabel = esc(regionMap[p.region]||p.region||'-');
+    return `<tr data-key="${key}">
+      <td><input class="chk" type="checkbox" data-sel="${key}" ${selected.has(p.key)?'checked':''}></td>
+      <td><div class="ico" style="color:${color}">${icon}</div></td>
       <td><div style="font-weight:600">${esc(p.name)}</div><div class="mono">${esc(p.baseUrl||'')}</div></td>
       <td>${esc(p.vendor||'')}</td>
-      <td><span class="pill">${fmtProto(p.format)}</span></td>
-      <td>${(p.models||[]).length}</td>
-      <td><span class="pill ${p.region==='cn'?'cn':'gl'}">${regionMap[p.region]||p.region||'-'}</span></td>
+      <td><span class="pill">${proto}</span></td>
+      <td>${Number((p.models||[]).length)||0}</td>
+      <td><span class="pill ${p.region==='cn'?'cn':'gl'}">${regionLabel}</span></td>
       <td><span class="pill ${p.enabled?'ok':'off'}">${p.enabled?'启用':'停用'}</span></td>
       <td>
-        <button class="btn sm" data-act="edit" data-key="${p.key}">编辑</button>
-        <button class="btn sm" data-act="toggle" data-key="${p.key}">${p.enabled?'停用':'启用'}</button>
-        <button class="btn sm danger" data-act="del" data-key="${p.key}">删</button>
+        <button class="btn sm" data-act="edit" data-key="${key}">编辑</button>
+        <button class="btn sm" data-act="toggle" data-key="${key}">${p.enabled?'停用':'启用'}</button>
+        <button class="btn sm danger" data-act="del" data-key="${key}">删</button>
       </td></tr>`;
   }).join('');
   document.getElementById('empty').classList.toggle('hide', list.length>0);
@@ -637,7 +643,7 @@ function renderStats(){
   const max = Math.max(1, ...series.map(s=>s.catalog));
   document.getElementById('chart').innerHTML = series.map(s=>`
     <div class="b" style="height:${Math.max(3, (s.catalog/max)*100)}%">
-      <span>${s.day.slice(5)} · ${s.catalog} 次 · ${s.ips} IP</span>
+      <span>${esc(String(s.day||'').slice(5))} · ${Number(s.catalog)||0} 次 · ${Number(s.ips)||0} IP</span>
     </div>`).join('');
   document.getElementById('chartHint').textContent = series.length
     ? `共 ${series.length} 天 · 峰值 ${max} 次/天 · 保留 ${a.retentionDays} 天`
@@ -671,8 +677,8 @@ function renderClients(){
       <td class="mono">${esc(c.ip)}</td>
       <td>${c.version? `<span class="pill gl">${esc(c.version)}</span>` : '<span class="mono">—</span>'}</td>
       <td>${c.platform? `<span class="pill">${esc(c.platform)}</span>` : '<span class="mono">—</span>'}</td>
-      <td>${c.count}</td>
-      <td class="mono">${fmtTime(c.last)}</td>
+      <td>${Number(c.count)||0}</td>
+      <td class="mono">${esc(fmtTime(c.last))}</td>
       <td class="mono ellipsis" title="${esc(c.ua)}">${esc(c.ua)}</td>
     </tr>`).join('');
   document.getElementById('statEmpty').classList.toggle('hide', list.length>0);

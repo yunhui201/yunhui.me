@@ -258,6 +258,7 @@ export interface UpdateInfo {
   fallbackUrl: string;
   releaseUrl: string;
   assetName?: string;
+  sha256?: string;
 }
 
 export type UpdatePlatform = 'win' | 'mac' | 'linux' | 'ios';
@@ -333,9 +334,15 @@ function githubAssetUrl(value: unknown, tag: string, name: string): string {
 }
 
 function publishedAt(value: unknown): string | undefined { return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : undefined; }
-function result(current: string, version: string, url: string, source: UpdateInfo['source'], notes: unknown, date: unknown, releaseUrl: string, assetName?: string, mandatory = false): UpdateInfo {
+function validSha256(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  const normalized = /^sha256:/i.test(trimmed) ? trimmed.slice(7).trim() : trimmed;
+  return /^[a-fA-F0-9]{64}$/.test(normalized) ? normalized.toLowerCase() : undefined;
+}
+function result(current: string, version: string, url: string, source: UpdateInfo['source'], notes: unknown, date: unknown, releaseUrl: string, assetName?: string, mandatory = false, sha256?: string): UpdateInfo {
   const hasUpdate = compareReleaseVersions(version, current) > 0;
-  return { current, version, notes: typeof notes === 'string' ? notes.slice(0, 50000) : '', mandatory: hasUpdate && mandatory, hasUpdate, url: hasUpdate ? url : '', source, fallbackUrl: source === 'website' && hasUpdate ? url : '', releaseUrl, assetName, publishedAt: publishedAt(date) };
+  return { current, version, notes: typeof notes === 'string' ? notes.slice(0, 50000) : '', mandatory: hasUpdate && mandatory, hasUpdate, url: hasUpdate ? url : '', source, fallbackUrl: source === 'website' && hasUpdate ? url : '', releaseUrl, assetName, publishedAt: publishedAt(date), ...(hasUpdate && sha256 ? { sha256 } : {}) };
 }
 
 export function githubUpdate(data: any, current: string, target: Required<UpdateTarget>): UpdateInfo {
@@ -344,10 +351,10 @@ export function githubUpdate(data: any, current: string, target: Required<Update
   const candidates = data.assets.flatMap((asset: any) => {
     if (!asset || typeof asset.name !== 'string' || asset.state !== 'uploaded' || !Number.isSafeInteger(asset.size) || asset.size <= 0) return [];
     const rank = clientAssetRank(asset.name, version, target); if (rank < 0) return [];
-    try { return [{ rank, name: asset.name, url: githubAssetUrl(asset.browser_download_url, data.tag_name, asset.name) }]; } catch { return []; }
+    try { return [{ rank, name: asset.name, url: githubAssetUrl(asset.browser_download_url, data.tag_name, asset.name), sha256: validSha256(asset.digest) }]; } catch { return []; }
   }).sort((a: any, b: any) => a.rank - b.rank || a.name.localeCompare(b.name));
   if (!candidates.length) throw new Error('GitHub 正式发布暂未提供当前平台的客户端安装包');
-  const selected = candidates[0]; return result(current, version, selected.url, 'github', data.body, data.published_at, releaseUrl, selected.name);
+  const selected = candidates[0]; return result(current, version, selected.url, 'github', data.body, data.published_at, releaseUrl, selected.name, false, selected.sha256);
 }
 
 export function websiteUpdate(data: any, current: string, target: Required<UpdateTarget>): UpdateInfo {
@@ -367,7 +374,7 @@ export function websiteUpdate(data: any, current: string, target: Required<Updat
       githubAssetUrl(url.href, tag, assetName);
     } else if (url.origin !== OFFICIAL_SITE_ORIGIN || url.search || !url.pathname.startsWith('/releases/')) throw new Error('官网安装包地址不属于官方发布源');
   }
-  return result(current, version, url.href, 'website', data.notes, data.publishedAt, GITHUB_RELEASE_PAGE, assetName, data.mandatory === true);
+  return result(current, version, url.href, 'website', data.notes, data.publishedAt, GITHUB_RELEASE_PAGE, assetName, data.mandatory === true, validSha256(data.sha256));
 }
 
 export async function checkUpdate(current: string, target: UpdateCheckOptions = {}, request: JsonRequest = getJson): Promise<UpdateInfo> {

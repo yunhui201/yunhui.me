@@ -1,9 +1,10 @@
-import { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, dialog, ipcMain, safeStorage, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { AuroraStore, DEFAULT_SETTINGS, getStore, setDataDir } from '../core/store/index.js';
+import { AuroraStore, DEFAULT_SETTINGS, getStore, setDataDir, setSecretCipher, type SecretCipher } from '../core/store/index.js';
+import { allowedExternalUrl, defaultSafeOpenRoots, openSafePath } from '../core/pathSecurity.js';
 import { memberAction, startMemberSessionMaintenance } from './member.js';
 import { describeClientLifecycle, restartClient } from './clientLifecycle.js';
 import { selectClientDesktop } from './clientDesktopSelection.js';
@@ -14,6 +15,24 @@ import { GatewayServer, resetGateway } from '../core/gateway/server.js';
 import { runAction, type ActionDeps } from '../core/actions.js';
 import type { UsageRecord } from '../core/store/types.js';
 import { onDetectionUpdated } from '../core/agents/detectionAsync.js';
+
+function createElectronSecretCipher(): SecretCipher {
+  const available = () => {
+    try {
+      return app.isReady()
+        && safeStorage.isEncryptionAvailable()
+        && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
+    } catch {
+      return false;
+    }
+  };
+  return {
+    isAvailable: available,
+    encrypt: (plainText: string) => safeStorage.encryptString(plainText).toString('base64'),
+    decrypt: (encoded: string) => safeStorage.decryptString(Buffer.from(encoded, 'base64')),
+  };
+}
+setSecretCipher(createElectronSecretCipher());
 
 const DEV = process.env.AURORA_DEV === '1' && !app.isPackaged;
 const UI_URL = process.env.AURORA_UI_URL || 'http://localhost:5199';
@@ -70,7 +89,7 @@ async function ensureGateway(): Promise<void> {
   gatewayChange = change;
   try { await change; } finally { if (gatewayChange === change) gatewayChange = null; }
 }
-function allowedExternal(raw: string) { const u = new URL(raw); if (!['https:', 'http:', 'ms-windows-store:'].includes(u.protocol) || u.username || u.password) throw new Error('不支持的外部链接'); return u.href; }
+function allowedExternal(raw: string) { return allowedExternalUrl(raw); }
 function trustedFrame(raw?: string) {
   if (!raw) return false;
   try { const u = new URL(raw); const normalize = (file: string) => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file); return DEV ? u.origin === new URL(UI_URL).origin : u.protocol === 'file:' && normalize(fileURLToPath(u)) === normalize(uiFile); } catch { return false; }
@@ -164,8 +183,15 @@ async function handleAction(action: string, payload: any) {
     }
     case 'gateway.start': await ensureGateway(); return status();
     case 'gateway.stop': await gateway?.stop(); refreshTray(); return status();
-    case 'app.openExternal': await shell.openExternal(allowedExternal(String(payload.url))); return { ok: true };
-    case 'app.openPath': { const error = await shell.openPath(String(payload.path)); return { ok: !error, message: error }; }
+    case 'app.openExternal': await shell.openExternal(allowedExternal(String(payload?.url ?? ''))); return { ok: true };
+    case 'app.openPath': {
+      const roots = defaultSafeOpenRoots({ storeDir: store.dir, userDataDir: app.getPath('userData') });
+      const result = await openSafePath(payload?.path, roots, {
+        openDirectory: (dir) => shell.openPath(dir),
+        showItemInFolder: (file) => shell.showItemInFolder(file),
+      });
+      return { ok: result.ok, message: result.message };
+    }
     case 'app.openDataDir': { const error = await shell.openPath(store.dir); return { ok: !error, message: error }; }
     case 'app.chooseImage': { const selected = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] }); return { ok: !selected.canceled, path: selected.filePaths[0] || '' }; }
     case 'app.isDev': return { dev: !app.isPackaged, root: app.getAppPath() };
@@ -208,6 +234,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', showWindow);
   app.whenReady().then(async () => {
+    store.invalidateSecrets();
+    try { store.migrateSecrets(); } catch { /* Retain readable configuration if migration fails on read-only media. */ }
     stopDetectionUpdates = onDetectionUpdated(() => {
       if (win && !win.isDestroyed()) win.webContents.send('aurora:gateway', status());
     });

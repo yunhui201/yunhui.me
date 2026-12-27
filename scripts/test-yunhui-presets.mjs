@@ -102,8 +102,8 @@ try {
     }
   });
 
-  test('package version is 0.6.13 and official yunhui release/update boundaries remain intact', () => {
-    assert.equal(pkg.version, '0.6.13');
+  test('package version is 0.6.14 and official yunhui release/update boundaries remain intact', () => {
+    assert.equal(pkg.version, '0.6.14');
     assert.equal(mod.RELEASE_REPOSITORY, 'yunhui201/yunhui.me');
     assert.equal(mod.OFFICIAL_SITE_ORIGIN, 'https://yunhui.me');
     assert.equal(mod.OFFICIAL_UPDATE_URL, 'https://yunhui.me/pub.php?action=update');

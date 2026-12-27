@@ -2,6 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 
+export interface JsonFileCodec<T> {
+  encode?: (value: T) => unknown;
+  decode?: (raw: unknown) => T;
+}
+
 /**
  * JSON 存储：保存成功前完成原子写，避免退出时丢失最后一次配置。
  * 备份就是把 data 目录拷走。
@@ -14,17 +19,26 @@ export class JsonFile<T> {
   constructor(
     private file: string,
     private fallback: () => T,
+    private codec?: JsonFileCodec<T>,
   ) {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
+  }
+
+  private decodeRaw(raw: unknown): T {
+    return this.codec?.decode ? this.codec.decode(raw) : (raw as T);
+  }
+
+  private encodeValue(value: T): unknown {
+    return this.codec?.encode ? this.codec.encode(value) : value;
   }
 
   read(): T {
     if (this.cache) return this.cache;
     try {
       const txt = fs.readFileSync(this.file, 'utf8');
-      this.cache = JSON.parse(txt) as T;
+      this.cache = this.decodeRaw(JSON.parse(txt));
     } catch (error: any) {
-      if (error?.code !== 'ENOENT') throw new Error(`无法读取配置 ${this.file}：${error instanceof SyntaxError ? 'JSON 格式无效，请从备份恢复' : '请检查文件权限和磁盘状态'}`);
+      if (error?.code !== 'ENOENT') throw new Error(`无法读取配置 ${this.file}：${error instanceof SyntaxError ? 'JSON 格式无效，请从备份恢复' : error?.message || '请检查文件权限和磁盘状态'}`);
       this.cache = this.fallback();
     }
     return this.cache!;
@@ -49,7 +63,7 @@ export class JsonFile<T> {
     const tmp = `${this.file}.${randomBytes(6).toString('hex')}.tmp`;
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(tmp, JSON.stringify(this.cache, null, 2), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      fs.writeFileSync(tmp, JSON.stringify(this.encodeValue(this.cache), null, 2), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
       if (this.expectedRevision !== undefined && this.revision() !== this.expectedRevision) throw new Error(`配置已变化，保留当前文件：${this.file}`);
       fs.renameSync(tmp, this.file);
       this.dirty = false;
@@ -68,7 +82,7 @@ export class JsonFile<T> {
     try { text = fs.readFileSync(this.file, 'utf8'); }
     catch (error: any) { if (error?.code === 'ENOENT') return null; throw new Error(`无法核对配置文件：${this.file}`); }
     if (expected !== undefined) {
-      try { if (JSON.stringify(JSON.parse(text)) !== JSON.stringify(expected)) throw new Error(); }
+      try { if (JSON.stringify(this.decodeRaw(JSON.parse(text))) !== JSON.stringify(expected)) throw new Error(); }
       catch { this.invalidate(); throw new Error(`配置已变化，请刷新后重试：${this.file}`); }
     }
     return createHash('sha256').update(text).digest('hex');
@@ -85,7 +99,7 @@ export class JsonFile<T> {
   /** Roll back only our committed value; preserve any subsequent external edits. */
   restoreIfUnchanged(previous: T, expected: T): void {
     try {
-      const actual = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      const actual = this.decodeRaw(JSON.parse(fs.readFileSync(this.file, 'utf8')));
       if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error();
     } catch {
       this.invalidate();

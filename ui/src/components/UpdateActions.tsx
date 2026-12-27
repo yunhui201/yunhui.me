@@ -6,6 +6,8 @@ import { Btn } from './ui';
 export default function UpdateActions({ update }: { update: UpdateInfo }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [verifiedSha256, setVerifiedSha256] = useState('');
+  const sha256 = update.sha256 || verifiedSha256;
   async function download(website = false) {
     setBusy(true); setError('');
     try {
@@ -13,6 +15,7 @@ export default function UpdateActions({ update }: { update: UpdateInfo }) {
         ? await call<UpdateInfo>('update.check', { source: 'website', minimumVersion: update.version })
         : update;
       if (!result.ok || !result.hasUpdate || !result.url) throw new Error(result.message || '官网暂未提供此版本的安装包，请稍后重试或使用 GitHub 下载。');
+      if (result.sha256) setVerifiedSha256(result.sha256);
       const opened = await call('app.openExternal', { url: result.url });
       if (!opened.ok) throw new Error(opened.message || '无法打开下载链接，请稍后重试。');
     } catch (e: any) { setError(e.message || String(e)); }
@@ -24,6 +27,7 @@ export default function UpdateActions({ update }: { update: UpdateInfo }) {
       <Btn size="sm" variant="primary" disabled={busy} onClick={() => download()}>{update.source === 'website' ? '官网下载' : 'GitHub 下载'}</Btn>
       {update.source === 'github' && <Btn size="sm" disabled={busy} onClick={() => download(true)}>{busy ? '处理中…' : '官网备用'}</Btn>}
     </div>
+    {sha256 && <div className="muted mono" style={{ marginTop: 8, fontSize: 11, maxWidth: 520, wordBreak: 'break-all', userSelect: 'text' }}>安装包 SHA-256：{sha256}</div>}
     {error && <div role="alert" className="muted" style={{ marginTop: 8, maxWidth: 460, whiteSpace: 'pre-wrap' }}>{error}</div>}
   </div>;
 }

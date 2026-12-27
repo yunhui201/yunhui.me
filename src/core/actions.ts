@@ -15,7 +15,7 @@ import { detectAllAsync, detectDesktopAsync } from './agents/detectionAsync.js';
 import { resumeCommand } from './sessions.js';
 import { scanSessionsAsync, readSessionAsync, exportSessionAsync, listCodexAssetsAsync } from './readOnlyJobs.js';
 import { BUILTIN_MIDDLEWARE, SAMPLE_PLUGIN, getMiddlewareStatus } from './plugins/middleware.js';
-import { desktopInfo, launchAndInject, injectorStatus, BUILTIN_INJECT_SCRIPTS } from './injector.js';
+import { desktopInfo, injectorStatus, BUILTIN_INJECT_SCRIPTS } from './injector.js';
 import { diagnoseSessions, repairSessions, toggleCodexAsset, readAgentsMd, writeAgentsMd, readCodexFlags, writeCodexFlag, CODEX_FLAGS } from './codex.js';
 import { openUpstream, readAll } from './gateway/upstream.js';
 import { buildUpstreamHttp, parseClientRequest } from './protocol/index.js';
@@ -472,27 +472,6 @@ export async function runAction(deps: ActionDeps, action: string, payload: any):
     }
     case 'inject.status':
       return { ok: true, ...(await injectorStatus()) };
-    case 'inject.run': {
-      const st = store.getSettings();
-      const info = await desktopInfo(st.codexVersion);
-      if (info.version) store.saveSettings({ codexVersion: info.version });
-      return launchAndInject(injectScripts(store));
-    }
-    case 'inject.saveScript': {
-      const list = injectScripts(store);
-      const s = payload.script;
-      const i = list.findIndex((x) => x.id === s.id);
-      if (i >= 0) list[i] = { ...list[i], ...s };
-      else list.push({ id: 'inject:' + Date.now(), name: s.name || '自定义', code: s.code || '', enabled: true });
-      store.saveSettings({ codexVersion: store.getSettings().codexVersion });
-      writeInjectScripts(store, list);
-      return { ok: true, scripts: list };
-    }
-    case 'inject.deleteScript': {
-      const list = injectScripts(store).filter((x) => x.id !== payload.id);
-      writeInjectScripts(store, list);
-      return { ok: true, scripts: list };
-    }
     case 'codex.setFlag':
       return writeCodexFlag(String(payload.key), String(payload.value));
 
@@ -727,10 +706,6 @@ function injectScripts(store: AuroraStore): Array<{ id: string; name: string; co
   const saved = store.readExtra<Array<{ id: string; name: string; code: string; enabled: boolean }> | null>(INJECT_FILE, null);
   if (saved && Array.isArray(saved)) return saved;
   return BUILTIN_INJECT_SCRIPTS.map((s) => ({ ...s }));
-}
-
-function writeInjectScripts(store: AuroraStore, list: Array<{ id: string; name: string; code: string; enabled: boolean }>): void {
-  store.writeExtra(INJECT_FILE, list);
 }
 
 

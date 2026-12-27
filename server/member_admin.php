@@ -3,8 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/member_service.php';
 boot_session();
-header('Cache-Control: no-store, private');
-header('X-Content-Type-Options: nosniff');
+send_admin_security_headers(false);
 if (!is_logged_in()) { header('Location: index.php'); exit; }
 $message = '';
 $errorMessage = '';

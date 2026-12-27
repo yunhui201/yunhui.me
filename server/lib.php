@@ -208,6 +208,95 @@ function admin_login_attempt(string $password, string $passwordHash, string $add
     } finally { flock($lock, LOCK_UN); fclose($lock); }
 }
 
+function ip_in_cidr(string $ip, string $cidr): bool
+{
+    [$subnet, $prefixRaw] = explode('/', $cidr, 2);
+    $ipBin = @inet_pton($ip);
+    $subnetBin = @inet_pton($subnet);
+    if ($ipBin === false || $subnetBin === false || strlen($ipBin) !== strlen($subnetBin)) {
+        return false;
+    }
+    $prefix = (int)$prefixRaw;
+    $maxBits = strlen($ipBin) * 8;
+    if ($prefix < 0 || $prefix > $maxBits) {
+        return false;
+    }
+    $fullBytes = intdiv($prefix, 8);
+    $remainingBits = $prefix % 8;
+    if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+        return false;
+    }
+    if ($remainingBits === 0) {
+        return true;
+    }
+    $mask = (~((1 << (8 - $remainingBits)) - 1)) & 0xFF;
+    return (ord($ipBin[$fullBytes]) & $mask) === (ord($subnetBin[$fullBytes]) & $mask);
+}
+
+/** Only loopback or RFC1918/ULA/link-local reverse proxies are trusted for forwarding headers. */
+function is_trusted_proxy_ip(string $ip): bool
+{
+    $trimmed = trim($ip);
+    if ($trimmed === '' || filter_var($trimmed, FILTER_VALIDATE_IP) === false) {
+        return false;
+    }
+    if (stripos($trimmed, '::ffff:') === 0) {
+        $mapped = substr($trimmed, 7);
+        if (filter_var($mapped, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            $trimmed = $mapped;
+        }
+    }
+    $trustedCidrs = str_contains($trimmed, ':')
+        ? ['::1/128', 'fc00::/7', 'fe80::/10']
+        : ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'];
+    foreach ($trustedCidrs as $cidr) {
+        if (ip_in_cidr($trimmed, $cidr)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function is_https_request(): bool
+{
+    $https = strtolower(trim((string)($_SERVER['HTTPS'] ?? '')));
+    if ($https !== '' && $https !== 'off') {
+        return true;
+    }
+    $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    if ($remote !== '' && is_trusted_proxy_ip($remote)) {
+        $proto = strtolower(trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
+        if ($proto === 'https') {
+            return true;
+        }
+    }
+    return false;
+}
+
+function send_admin_security_headers(bool $allowInlineScript = true): void
+{
+    header('Cache-Control: no-store, private');
+    header('X-Frame-Options: DENY');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: same-origin');
+    $scriptSrc = $allowInlineScript ? "'self' 'unsafe-inline'" : "'none'";
+    header("Content-Security-Policy: default-src 'self'; script-src {$scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+}
+
+function revoke_other_admin_sessions(): void
+{
+    $directory = data_path('admin-sessions');
+    if (!is_dir($directory) || is_link($directory)) {
+        return;
+    }
+    $current = 'sess_' . session_id();
+    foreach (glob($directory . '/sess_*') ?: [] as $file) {
+        if (is_file($file) && !is_link($file) && basename($file) !== $current) {
+            @unlink($file);
+        }
+    }
+}
+
 function boot_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -233,7 +322,7 @@ function boot_session(): void
         'path' => '/',
         'httponly' => true,
         'samesite' => 'Lax',
-        'secure' => !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off',
+        'secure' => is_https_request(),
     ]);
     session_name('aurora_sid');
     if (!session_start()) throw new RuntimeException('无法读取管理登录状态');
@@ -354,16 +443,40 @@ function normalize_provider(array $p): array
         foreach (['tools', 'vision', 'thinking'] as $cap) if (isset($m['capabilities'][$cap]) && is_bool($m['capabilities'][$cap])) $model['capabilities'][$cap] = $m['capabilities'][$cap];
         $models[] = $model;
     }
+    $rawKey = $p['key'] ?? null;
+    if ($rawKey !== null && $rawKey !== '') {
+        if (!is_string($rawKey)) {
+            throw new InvalidArgumentException('供应商标识格式无效');
+        }
+        $key = trim($rawKey);
+        if (!preg_match('/^[a-zA-Z0-9._-]{1,120}$/D', $key)) {
+            throw new InvalidArgumentException('供应商标识只能包含字母、数字、点、下划线和短横线（1-120字符）');
+        }
+    } else {
+        $key = 'p_' . substr(md5((string)($p['name'] ?? '') . microtime()), 0, 10);
+    }
+
+    $rawColor = is_string($p['color'] ?? null) ? trim($p['color']) : '';
+    $color = preg_match('/^#[0-9a-fA-F]{3,8}$/D', $rawColor) ? $rawColor : '#6d8cff';
+
+    $rawIcon = strip_tags(is_string($p['icon'] ?? null) ? $p['icon'] : '');
+    $rawIcon = preg_replace('/[<>"\'&\x00-\x1f\x7f]/u', '', $rawIcon) ?? '';
+    $rawIcon = trim($rawIcon);
+    $icon = function_exists('mb_substr') ? mb_substr($rawIcon, 0, 16, 'UTF-8') : substr($rawIcon, 0, 16);
+    if ($icon === '') {
+        $icon = '◆';
+    }
+
     return [
-        'key' => (string)($p['key'] ?? ('p_' . substr(md5((string)($p['name'] ?? '') . microtime()), 0, 10))),
+        'key' => $key,
         'name' => trim((string)($p['name'] ?? '未命名')),
         'vendor' => (string)($p['vendor'] ?? ''),
         'format' => in_array($p['format'] ?? '', $formats, true) ? $p['format'] : 'openai-chat',
         'baseUrl' => $baseUrl,
         'customBaseUrl' => ($p['customBaseUrl'] ?? false) === true,
         'region' => in_array($p['region'] ?? '', $regions, true) ? $p['region'] : 'relay',
-        'color' => (string)($p['color'] ?? '#6d8cff'),
-        'icon' => (string)($p['icon'] ?? '◆'),
+        'color' => $color,
+        'icon' => $icon,
         'docs' => $docs,
         'note' => (string)($p['note'] ?? ''),
         'tags' => array_values(array_filter(array_map('strval', (array)($p['tags'] ?? [])))),
@@ -397,17 +510,130 @@ function store_update(string $name, callable $fn, array $default = []): array
 
 const ANALYTICS_RETENTION_DAYS = 90;
 const ANALYTICS_MAX_IPS = 2000;
+const PING_MIN_INTERVAL_SECONDS = 10;
+const PING_MAX_TRACKED_IPS = 2000;
+
+/** Isolated ping/install statistics lock so public pings never contend with config-write.lock. */
+function stats_locked(callable $operation): array
+{
+    $lock = @fopen(data_path('stats-write.lock'), 'c');
+    if (!$lock || !flock($lock, LOCK_EX)) {
+        if ($lock) fclose($lock);
+        throw new RuntimeException('统计状态暂不可用，请稍后重试');
+    }
+    try {
+        return $operation();
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+}
+
+function stats_read(?array $legacyConfig = null): array
+{
+    $file = data_path('stats.json');
+    if (is_file($file)) {
+        $data = store_read('stats.json', []);
+    } elseif ($legacyConfig !== null && is_array($legacyConfig['stats'] ?? null)) {
+        $data = $legacyConfig['stats'];
+    } else {
+        $legacy = store_read('config.json', []);
+        $data = is_array($legacy['stats'] ?? null) ? $legacy['stats'] : [];
+    }
+    return [
+        'pings' => (int)($data['pings'] ?? 0),
+        'installs' => (int)($data['installs'] ?? 0),
+        'lastPing' => $data['lastPing'] ?? null,
+    ];
+}
+
+function stats_record_ping(string $ip, int $minIntervalSeconds = PING_MIN_INTERVAL_SECONDS): array
+{
+    return stats_locked(static function () use ($ip, $minIntervalSeconds): array {
+        $file = data_path('stats.json');
+        if (is_file($file)) {
+            $data = store_read('stats.json', []);
+        } else {
+            $legacy = store_read('config.json', []);
+            $seed = is_array($legacy['stats'] ?? null) ? $legacy['stats'] : [];
+            $data = [
+                'pings' => (int)($seed['pings'] ?? 0),
+                'installs' => (int)($seed['installs'] ?? 0),
+                'lastPing' => $seed['lastPing'] ?? null,
+                'ipLastPing' => [],
+            ];
+        }
+        $nowTs = time();
+        $ipLastPing = is_array($data['ipLastPing'] ?? null) ? $data['ipLastPing'] : [];
+        if ($minIntervalSeconds > 0 && isset($ipLastPing[$ip]) && ($nowTs - (int)$ipLastPing[$ip]) < $minIntervalSeconds) {
+            return [
+                'pings' => (int)($data['pings'] ?? 0),
+                'installs' => (int)($data['installs'] ?? 0),
+                'lastPing' => $data['lastPing'] ?? null,
+                'throttled' => true,
+            ];
+        }
+        $data['pings'] = (int)($data['pings'] ?? 0) + 1;
+        $data['installs'] = (int)($data['installs'] ?? 0);
+        $data['lastPing'] = now();
+        $ipLastPing[$ip] = $nowTs;
+        if (count($ipLastPing) > PING_MAX_TRACKED_IPS) {
+            arsort($ipLastPing);
+            $ipLastPing = array_slice($ipLastPing, 0, PING_MAX_TRACKED_IPS, true);
+        }
+        $data['ipLastPing'] = $ipLastPing;
+        if (!store_write('stats.json', $data)) {
+            throw new RuntimeException('统计状态保存失败');
+        }
+        return [
+            'pings' => $data['pings'],
+            'installs' => $data['installs'],
+            'lastPing' => $data['lastPing'],
+            'throttled' => false,
+        ];
+    });
+}
+
+function stats_reset(): void
+{
+    stats_locked(static function (): array {
+        $empty = ['pings' => 0, 'installs' => 0, 'lastPing' => null, 'ipLastPing' => []];
+        if (!store_write('stats.json', $empty)) {
+            throw new RuntimeException('统计状态清零失败');
+        }
+        return $empty;
+    });
+}
 
 function client_ip(): string
 {
-    $fwd = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
-    if ($fwd) {
-        $first = trim(explode(',', $fwd)[0]);
-        if ($first !== '') {
-            return $first;
+    $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    $validRemote = filter_var($remote, FILTER_VALIDATE_IP) !== false ? $remote : '0.0.0.0';
+    if ($validRemote !== '0.0.0.0' && is_trusted_proxy_ip($validRemote)) {
+        $fwd = (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+        if ($fwd !== '') {
+            $validChain = [];
+            foreach (explode(',', $fwd) as $part) {
+                $candidate = trim($part);
+                if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
+                    $validChain[] = $candidate;
+                }
+            }
+            if ($validChain !== []) {
+                for ($i = count($validChain) - 1; $i >= 0; $i--) {
+                    if (!is_trusted_proxy_ip($validChain[$i])) {
+                        return $validChain[$i];
+                    }
+                }
+                return $validChain[0];
+            }
+        }
+        $real = trim((string)($_SERVER['HTTP_X_REAL_IP'] ?? ''));
+        if ($real !== '' && filter_var($real, FILTER_VALIDATE_IP) !== false) {
+            return $real;
         }
     }
-    return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    return $validRemote;
 }
 
 function short_ua(): string

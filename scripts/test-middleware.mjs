@@ -145,6 +145,10 @@ try {
     assert.throws(() => store.importAll(invalid)); assert.deepEqual(getMiddlewareStatus(store), before);
     const backup = structuredClone(store.exportAll()); backup.plugins[0].code = 'function onRequest(){throw new Error("fixture-new-code");}';
     store.importAll(backup); assert.deepEqual(getMiddlewareStatus(store), {});
+    assert.equal(store.listPlugins().find((item) => item.id === plugin.id).enabled, false);
+    applyMiddleware(store, request(), { agent: 'test', protocol: 'openai-chat', requestId: 'fixture' });
+    assert.deepEqual(getMiddlewareStatus(store), {});
+    store.savePlugin({ id: plugin.id, enabled: true });
     applyMiddleware(store, request(), { agent: 'test', protocol: 'openai-chat', requestId: 'fixture' });
     assert.equal(getMiddlewareStatus(store)[plugin.id].status, 'error');
   });

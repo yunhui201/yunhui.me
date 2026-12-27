@@ -48,10 +48,13 @@ try {
         if ($connection) { fclose($connection); break; }
         usleep(50000);
     } while (microtime(true) < $deadline);
-    [$status, $login] = $request('api.php?a=login', 'POST', json_encode(['password' => $password]));
-    $check($status === 200 && isset($login['csrf']), 'isolated administrator login succeeds'); $csrf = $login['csrf'];
+    [$status] = $request('api.php?a=login', 'POST', json_encode(['password' => $password]));
+    $check($status === 419, 'administrator login rejects requests without a valid CSRF token');
     [$status, $whoami, $headers] = $request('api.php?a=whoami');
-    $check($status === 200 && in_array('Cache-Control: no-store, private', $headers, true), 'administrator JSON and CSRF responses are not cacheable');
+    $check($status === 200 && isset($whoami['csrf']) && in_array('Cache-Control: no-store, private', $headers, true), 'administrator JSON and CSRF responses are not cacheable');
+    $csrf = $whoami['csrf'];
+    [$status, $login] = $request('api.php?a=login', 'POST', json_encode(['password' => $password]));
+    $check($status === 200 && isset($login['csrf']), 'isolated administrator login succeeds with CSRF'); $csrf = $login['csrf'];
     foreach (['{broken', '[]', 'null', '"text"', '{}', '{"unexpected":true}', '{"providers":{}}', '{"providers":[null]}'] as $bad) {
         [$status] = $request('api.php?a=catalog.import', 'POST', $bad);
         $check($status === 400 && file_get_contents($root . '/data/catalog.json') === $original, 'invalid import preserves complete catalog: ' . $bad);

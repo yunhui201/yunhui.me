@@ -21,6 +21,43 @@ import { applyContextDefaults, isValidContextWindow } from '../modelContext.js';
 
 export * from './types.js';
 export { JsonFile, JsonLines } from './jsonFile.js';
+export type { JsonFileCodec } from './jsonFile.js';
+
+export const SECRET_PREFIX = 'enc:v1:';
+const BUILTIN_PLUGIN_IDS = ['model-map', 'system-prompt', 'word-guard', 'param-override', 'token-budget'];
+
+export interface SecretCipher {
+  isAvailable(): boolean;
+  encrypt(plainText: string): string;
+  decrypt(encoded: string): string;
+}
+
+let defaultSecretCipher: SecretCipher | null = null;
+
+export function setSecretCipher(cipher: SecretCipher | null): void {
+  defaultSecretCipher = cipher;
+}
+
+export function getSecretCipher(): SecretCipher | null {
+  return defaultSecretCipher;
+}
+
+function encryptSecret(value: string, cipher: SecretCipher | null): string {
+  if (!value || !cipher || !cipher.isAvailable()) return value;
+  return SECRET_PREFIX + cipher.encrypt(value);
+}
+
+function decryptSecret(value: unknown, cipher: SecretCipher | null): unknown {
+  if (typeof value !== 'string' || !value.startsWith(SECRET_PREFIX)) return value;
+  if (!cipher || !cipher.isAvailable()) {
+    throw new Error('配置文件包含系统安全存储加密的密钥，请在原桌面端环境中读取');
+  }
+  try {
+    return cipher.decrypt(value.slice(SECRET_PREFIX.length));
+  } catch {
+    throw new Error('无法解密本地加密密钥，请使用原系统账户打开或从备份恢复');
+  }
+}
 
 export interface AgentStateSnapshot { states: Record<string, AgentState>; revision: string | null }
 
@@ -164,13 +201,64 @@ export class AuroraStore {
   readonly agents: JsonFile<Record<string, AgentState>>;
   readonly overrides: JsonFile<Record<string, { priceIn?: number; priceOut?: number; contextWindow?: number }>>;
   private usageDir: string;
+  private readonly explicitCipher?: SecretCipher | null;
 
-  constructor(dir = defaultDataDir()) {
+  constructor(dir = defaultDataDir(), options?: { cipher?: SecretCipher | null }) {
     this.dir = dir;
+    this.explicitCipher = options?.cipher;
     fs.mkdirSync(dir, { recursive: true });
-    this.providers = new JsonFile<Provider[]>(path.join(dir, 'providers.json'), () => []);
+    this.providers = new JsonFile<Provider[]>(path.join(dir, 'providers.json'), () => [], {
+      encode: (list) => {
+        const cipher = this.activeCipher();
+        if (!cipher || !cipher.isAvailable() || !Array.isArray(list)) return list;
+        return list.map((provider) => ({
+          ...provider,
+          apiKeys: Array.isArray(provider.apiKeys)
+            ? provider.apiKeys.map((entry) => ({
+                ...entry,
+                key: typeof entry?.key === 'string' ? encryptSecret(entry.key, cipher) : entry?.key,
+              }))
+            : provider.apiKeys,
+        }));
+      },
+      decode: (raw) => {
+        if (!Array.isArray(raw)) return raw as Provider[];
+        const cipher = this.activeCipher();
+        return raw.map((provider: any) => {
+          if (!provider || typeof provider !== 'object' || !Array.isArray(provider.apiKeys)) return provider;
+          return {
+            ...provider,
+            apiKeys: provider.apiKeys.map((entry: any) =>
+              entry && typeof entry === 'object'
+                ? { ...entry, key: decryptSecret(entry.key, cipher) }
+                : entry,
+            ),
+          };
+        });
+      },
+    });
     this.groups = new JsonFile<RoutingGroup[]>(path.join(dir, 'groups.json'), () => []);
-    this.settings = new JsonFile<Settings>(path.join(dir, 'settings.json'), DEFAULT_SETTINGS);
+    this.settings = new JsonFile<Settings>(path.join(dir, 'settings.json'), DEFAULT_SETTINGS, {
+      encode: (value) => {
+        const cipher = this.activeCipher();
+        if (!cipher || !cipher.isAvailable() || !value || typeof value !== 'object') return value;
+        return {
+          ...value,
+          ...(typeof value.gatewayToken === 'string' ? { gatewayToken: encryptSecret(value.gatewayToken, cipher) } : {}),
+          ...(typeof value.webdavPass === 'string' ? { webdavPass: encryptSecret(value.webdavPass, cipher) } : {}),
+        };
+      },
+      decode: (raw) => {
+        if (!raw || typeof raw !== 'object') return raw as Settings;
+        const cipher = this.activeCipher();
+        const record = raw as Record<string, unknown>;
+        return {
+          ...record,
+          ...(record.gatewayToken !== undefined ? { gatewayToken: decryptSecret(record.gatewayToken, cipher) } : {}),
+          ...(record.webdavPass !== undefined ? { webdavPass: decryptSecret(record.webdavPass, cipher) } : {}),
+        } as Settings;
+      },
+    });
     this.plugins = new JsonFile<PluginRecord[]>(path.join(dir, 'plugins.json'), () => []);
     this.agents = new JsonFile<Record<string, AgentState>>(path.join(dir, 'agents.json'), () => ({}));
     this.overrides = new JsonFile(path.join(dir, 'pricing.json'), () => ({}));
@@ -178,6 +266,40 @@ export class AuroraStore {
     fs.mkdirSync(this.usageDir, { recursive: true });
     // Persist the generated token before any client configuration can refer to it.
     if (!fs.existsSync(path.join(dir, 'settings.json'))) this.settings.write(this.settings.read());
+  }
+
+  private activeCipher(): SecretCipher | null {
+    return this.explicitCipher !== undefined ? this.explicitCipher : defaultSecretCipher;
+  }
+
+  /** Drop cached provider/settings views (e.g. after safeStorage becomes ready). */
+  invalidateSecrets(): void {
+    this.providers.invalidate();
+    this.settings.invalidate();
+  }
+
+  /** Smoothly encrypt any legacy plaintext secrets on disk when a cipher is active. */
+  migrateSecrets(): void {
+    const cipher = this.activeCipher();
+    if (!cipher || !cipher.isAvailable()) return;
+    const settingsPath = path.join(this.dir, 'settings.json');
+    if (fs.existsSync(settingsPath)) {
+      const raw = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      const needsSettings =
+        (typeof raw?.gatewayToken === 'string' && raw.gatewayToken !== '' && !raw.gatewayToken.startsWith(SECRET_PREFIX))
+        || (typeof raw?.webdavPass === 'string' && raw.webdavPass !== '' && !raw.webdavPass.startsWith(SECRET_PREFIX));
+      if (needsSettings) this.settings.write(this.getSettings());
+    }
+    const providersPath = path.join(this.dir, 'providers.json');
+    if (fs.existsSync(providersPath)) {
+      const raw = JSON.parse(fs.readFileSync(providersPath, 'utf8'));
+      const needsProviders = Array.isArray(raw) && raw.some(
+        (p: any) => Array.isArray(p?.apiKeys) && p.apiKeys.some(
+          (k: any) => typeof k?.key === 'string' && k.key !== '' && !k.key.startsWith(SECRET_PREFIX),
+        ),
+      );
+      if (needsProviders) this.providers.write(this.listProviders());
+    }
   }
 
   /* ---------------------------- providers ---------------------------- */
@@ -497,11 +619,15 @@ export class AuroraStore {
     const settings: Settings = { ...DEFAULT_SETTINGS(), ...data.settings, updateUrl: GITHUB_RELEASE_API, autoSyncModels: true, connectionUpdatedAt: importedAt, updatedAt: importedAt };
     if (!settings.gatewayToken) settings.gatewayToken = randomBytes(24).toString('hex');
     this.validateSettings(settings);
-    const plugins = data.plugins as PluginRecord[];
-    if (new Set(plugins.map(plugin => plugin?.id)).size !== plugins.length) throw new Error('备份中的插件 ID 重复');
-    for (const plugin of plugins) {
+    const rawPlugins = data.plugins as PluginRecord[];
+    if (new Set(rawPlugins.map(plugin => plugin?.id)).size !== rawPlugins.length) throw new Error('备份中的插件 ID 重复');
+    const plugins: PluginRecord[] = [];
+    for (const plugin of rawPlugins) {
       if (!plugin || !validId(plugin.id) || typeof plugin.name !== 'string' || typeof plugin.enabled !== 'boolean' || (plugin.code !== undefined && typeof plugin.code !== 'string')) throw new Error('备份中的插件配置无效');
-      if (plugin.builtin && !['model-map', 'system-prompt', 'word-guard', 'param-override', 'token-budget'].includes(plugin.id)) throw new Error('备份包含未知的内置插件');
+      const isBuiltin = BUILTIN_PLUGIN_IDS.includes(plugin.id);
+      if (plugin.builtin && !isBuiltin) throw new Error('备份包含未知的内置插件');
+      // External custom JS plugins imported from backup must start disabled so untrusted scripts never run automatically.
+      plugins.push(isBuiltin ? { ...plugin, builtin: true } : { ...plugin, builtin: false, enabled: false });
     }
     // Importing settings does not write client files. Keep bindings for reapplication, without claiming they are live.
     const localAgents = this.listAgents();
