@@ -37,9 +37,10 @@ function normalizeForComparison(filePath: string): string {
   return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
 }
 
-/** Reject UNC shares, Windows device namespaces (\\?\, \\.\) and malformed drive paths. */
+/** Reject UNC shares, mixed-slash UNC, NT object prefixes (\??\, /??/), device namespaces and malformed drive paths. */
 export function isUncOrDevicePath(raw: string): boolean {
-  if (/^\\\\/.test(raw) || /^\/\//.test(raw)) return true;
+  if (/^[\\/]{2}/.test(raw)) return true;
+  if (/^[\\/]\?\?[\\/]/.test(raw)) return true;
   if (/^[a-zA-Z]:[\\/]{2,}/.test(raw)) return true;
   if (/^[a-zA-Z]:(?![\\/])/.test(raw)) return true;
   if (/^[\\/]{2,}[?.][\\/]/.test(raw)) return true;
@@ -126,6 +127,9 @@ export function resolveSafeOpenPath(rawPath: unknown, allowedRoots: readonly str
   if (isUncOrDevicePath(rawPath)) {
     throw new Error('出于安全限制，不允许打开网络共享或设备路径');
   }
+  if (process.platform === 'win32' && rawPath.indexOf(':', 2) >= 0) {
+    throw new Error('出于安全限制，不允许打开含 NTFS 备用数据流的路径');
+  }
   if (!path.isAbsolute(rawPath)) {
     throw new Error('仅支持打开绝对本地路径');
   }
@@ -139,6 +143,9 @@ export function resolveSafeOpenPath(rawPath: unknown, allowedRoots: readonly str
 
   if (isUncOrDevicePath(realTarget)) {
     throw new Error('出于安全限制，不允许打开指向网络共享或设备的路径');
+  }
+  if (process.platform === 'win32' && realTarget.indexOf(':', 2) >= 0) {
+    throw new Error('出于安全限制，不允许打开含 NTFS 备用数据流的路径');
   }
 
   const resolvedRoots: string[] = [];

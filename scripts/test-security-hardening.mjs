@@ -87,6 +87,35 @@ try {
     }
   });
 
+  await test('P0-7/R2: rejects mixed-slash UNC, NT object prefixes and Windows NTFS ADS before realpath', async () => {
+    const uncAndNtInputs = [
+      '\\/evil.example/share/a',
+      '/\\evil.example\\share\\a',
+      '\\??\\C:\\Windows',
+      '/??/C:/Windows',
+    ];
+    for (const input of uncAndNtInputs) {
+      assert.equal(m.isUncOrDevicePath(input), true, `Expected isUncOrDevicePath true for ${input}`);
+      assert.throws(
+        () => m.resolveSafeOpenPath(input, roots),
+        (err) => /网络共享或设备/.test(err.message) && !/不存在或无法访问/.test(err.message),
+      );
+    }
+    if (process.platform === 'win32') {
+      const adsInputs = [
+        `${agentsMd}:evil`,
+        `${agentsMd}:Zone.Identifier`,
+        path.join(codexDir, 'file.md:stream'),
+      ];
+      for (const input of adsInputs) {
+        assert.throws(
+          () => m.resolveSafeOpenPath(input, roots),
+          (err) => /NTFS 备用数据流/.test(err.message) && !/不存在或无法访问/.test(err.message),
+        );
+      }
+    }
+  });
+
   await test('P0-7: rejects paths outside whitelist and sibling prefix-confusion directories', async () => {
     assert.throws(() => m.resolveSafeOpenPath(outsideDir, roots), /安全限制/);
     assert.throws(() => m.resolveSafeOpenPath(outsideFile, roots), /安全限制/);

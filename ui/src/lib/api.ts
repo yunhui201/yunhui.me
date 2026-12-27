@@ -379,7 +379,9 @@ export async function call<T = any>(action: string, payload?: any): Promise<T> {
     return { ok: true, url, mode } as T;
   }
   if (action === 'app.openExternal') {
-    const url = new URL(payload.url);
+    const raw = typeof payload?.url === 'string' ? payload.url.trim() : '';
+    if (!raw || raw.length > 4096 || /[\u0000-\u001f\u007f]/.test(raw)) throw new Error('不支持的外部链接');
+    const url = new URL(raw);
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('请在桌面端打开此链接');
     window.open(url.href, '_blank', 'noopener,noreferrer');
     return { ok: true } as T;

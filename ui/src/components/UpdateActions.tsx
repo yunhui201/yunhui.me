@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UpdateInfo, call } from '../lib/api';
 import { Btn } from './ui';
 
@@ -7,6 +7,7 @@ export default function UpdateActions({ update }: { update: UpdateInfo }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [verifiedSha256, setVerifiedSha256] = useState('');
+  useEffect(() => { setVerifiedSha256(''); }, [update.version, update.url]);
   const sha256 = update.sha256 || verifiedSha256;
   async function download(website = false) {
     setBusy(true); setError('');

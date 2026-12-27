@@ -94,6 +94,9 @@ function trustedFrame(raw?: string) {
   if (!raw) return false;
   try { const u = new URL(raw); const normalize = (file: string) => process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file); return DEV ? u.origin === new URL(UI_URL).origin : u.protocol === 'file:' && normalize(fileURLToPath(u)) === normalize(uiFile); } catch { return false; }
 }
+function shouldCloseToTray(): boolean {
+  try { return store.getSettings().closeToTray; } catch { return false; }
+}
 function createWindow() {
   const theme = store.getSettings().theme;
   const backgroundColor = theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors) ? '#131720' : '#f7f8fc';
@@ -110,7 +113,7 @@ function createWindow() {
     if (process.env.AURORA_UI_TEST !== '1' || app.isPackaged) win?.show();
     if (!app.isPackaged && process.env.AURORA_SHOT) setTimeout(async () => { try { fs.writeFileSync(process.env.AURORA_SHOT!, (await win!.webContents.capturePage()).toPNG()); } catch {} app.quit(); }, Number(process.env.AURORA_SHOT_DELAY || 3500));
   });
-  win.on('close', event => { if (store.getSettings().closeToTray && !quitting) { event.preventDefault(); win?.hide(); } else if (!quitting && process.platform !== 'darwin') app.quit(); });
+  win.on('close', event => { if (shouldCloseToTray() && !quitting) { event.preventDefault(); win?.hide(); } else if (!quitting && process.platform !== 'darwin') app.quit(); });
   win.on('closed', () => { win = null; });
   win.on('focus', () => refreshLocalClients());
 }
@@ -211,7 +214,28 @@ async function handleAction(action: string, payload: any) {
       fs.writeFileSync(path.join(store.dir, `before-import-${Date.now()}.json`), JSON.stringify(store.exportAll(), null, 2), { mode: 0o600 });
       store.importAll(data); refreshLocalClients(true); await ensureGateway(); applyLoginItem(store.getSettings().launchAtLogin); return { ok: true, path: r.filePaths[0] };
     }
-    case 'app.chooseDataDir': { const r = await dialog.showOpenDialog({ properties: ['openDirectory'] }); if (r.canceled || !r.filePaths[0]) return { ok: false }; setDataDir(r.filePaths[0]); store = getStore(); refreshLocalClients(true); await ensureGateway(); return { ok: true, dir: store.dir }; }
+    case 'app.chooseDataDir': {
+      const r = await dialog.showOpenDialog({ properties: ['openDirectory'] });
+      if (r.canceled || !r.filePaths[0]) return { ok: false };
+      const nextDir = r.filePaths[0];
+      const previousDir = store.dir;
+      const probe = new AuroraStore(nextDir);
+      probe.getSettings();
+      probe.listProviders();
+      try {
+        setDataDir(nextDir);
+        store = getStore();
+        store.getSettings();
+        store.listProviders();
+      } catch (error) {
+        setDataDir(previousDir);
+        store = getStore();
+        throw error;
+      }
+      refreshLocalClients(true);
+      await ensureGateway();
+      return { ok: true, dir: store.dir };
+    }
     case 'app.quit': app.quit(); return { ok: true };
     case 'window.minimize': win?.minimize(); return { ok: true };
     case 'window.maximize': if (win?.isMaximized()) win.unmaximize(); else win?.maximize(); return { ok: true };
@@ -253,5 +277,5 @@ else {
   }).catch(e => { dialog.showErrorBox('云汇 AI 启动失败', e.message); app.quit(); });
 }
 app.on('before-quit', () => { quitting = true; });
-app.on('window-all-closed', () => { if (!store.getSettings().closeToTray && process.platform !== 'darwin') app.quit(); });
+app.on('window-all-closed', () => { if (!shouldCloseToTray() && process.platform !== 'darwin') app.quit(); });
 app.on('will-quit', () => { stopDetectionUpdates?.(); stopMemberSessionMaintenance?.(); if (clientScanTimer) clearInterval(clientScanTimer); void gateway?.stop(); tray?.destroy(); });
