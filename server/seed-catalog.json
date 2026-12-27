@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-11-29T00:00:00.000Z",
+  "updatedAt": "2026-12-27T14:43:07.017Z",
   "providers": [
     {
       "key": "yunhui",
@@ -12,31 +12,77 @@
       "color": "#6d8cff",
       "icon": "🌉",
       "docs": "https://api.yunhui.me",
-      "note": "云汇AI 官方中转 · 登录后查看会员活动与账号实际可用模型。",
+      "note": "云汇AI 官方中转 · 覆盖 OpenAI / Codex、原生生图（1K $0.06 / 2K $0.075 / 4K $0.09）、Claude Max、Gemini 4 与国产官转（DeepSeek / Kimi / GLM / Qwen）7 大在营公开分组；登录后查看会员活动与账号实际可用模型。",
       "models": [
         {
-          "id": "gpt-6.1-sol"
+          "id": "gpt-6.3-astra"
+        },
+        {
+          "id": "gpt-6.2-astra"
         },
         {
           "id": "gpt-6-astra"
         },
         {
-          "id": "gpt-6-luna"
+          "id": "gpt-6.2-sol"
         },
         {
-          "id": "claude-sonnet-5-5"
+          "id": "codex-auto-review"
+        },
+        {
+          "id": "gpt-image-2.6-flare",
+          "displayName": "gpt-image-2.6-flare（1K $0.06 / 2K $0.075 / 4K $0.09）"
+        },
+        {
+          "id": "gpt-image-2.6-sunburst",
+          "displayName": "gpt-image-2.6-sunburst（1K $0.06 / 2K $0.075 / 4K $0.09）"
+        },
+        {
+          "id": "gpt-image-2.5",
+          "displayName": "gpt-image-2.5（1K $0.06 / 2K $0.075 / 4K $0.09）"
+        },
+        {
+          "id": "gpt-image-2",
+          "displayName": "gpt-image-2（1K $0.06 / 2K $0.075 / 4K $0.09）"
         },
         {
           "id": "claude-opus-5-5"
         },
         {
-          "id": "claude-haiku-5-5"
+          "id": "claude-opus-5"
         },
         {
-          "id": "claude-fable-5-2"
+          "id": "claude-sonnet-5-5"
         },
         {
-          "id": "deepseek-flash"
+          "id": "claude-sonnet-4-6"
+        },
+        {
+          "id": "gemini-4-neon"
+        },
+        {
+          "id": "gemini-4-hydrogen"
+        },
+        {
+          "id": "gemini-3.8-flash"
+        },
+        {
+          "id": "deepseek-chat"
+        },
+        {
+          "id": "deepseek-reasoner"
+        },
+        {
+          "id": "deepseek-v4.1-flash"
+        },
+        {
+          "id": "kimi-k3"
+        },
+        {
+          "id": "glm-5.3"
+        },
+        {
+          "id": "qwen3.8-max"
         }
       ],
       "tags": [],

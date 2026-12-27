@@ -24,7 +24,7 @@ jobs:
     name: PHP membership and catalog
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
@@ -33,7 +33,7 @@ jobs:
       - run: php scripts/test-members.php
       - run: php scripts/test-member-renewal.php
       - run: php scripts/test-member-gift-policy.php
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python scripts/test-member-admin-policy.py
@@ -70,16 +70,16 @@ jobs:
     env:
       PYTHONUTF8: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v5
         with:
           version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python -m pip install playwright
@@ -165,7 +165,7 @@ jobs:
           if (@($packages | Where-Object Extension -eq '.exe').Count -lt 2 -or @($packages | Where-Object Extension -eq '.zip').Count -lt 1) { throw 'Missing Windows setup, portable or ZIP package' }
           $lines = $packages | ForEach-Object { ((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()) + '  ' + $_.Name }
           $lines | Set-Content -LiteralPath release/SHA256SUMS-windows-x64.txt -Encoding ascii
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: yunhui-windows
           path: |
@@ -187,8 +187,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -217,7 +217,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             build/Build/Products/Release-iphonesimulator/App.app \
             build/YunHuiAI-iOS-simulator.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: yunhui-ios-simulator
           path: mobile/build/YunHuiAI-iOS-simulator.zip
@@ -238,12 +238,12 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             build-device/Build/Products/Release-iphoneos/App.app \
             build/YunHuiAI-iOS-device-unsigned.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: yunhui-ios-device-unsigned
           path: mobile/build/YunHuiAI-iOS-device-unsigned.zip
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: yunhui-ios-build-log

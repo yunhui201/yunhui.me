@@ -1,5 +1,14 @@
 import type { ProtocolName } from '../types.js';
 import type { ProviderModel } from '../store/types.js';
+import { YUNHUI_IMAGE_PRICING_NOTE, YUNHUI_PRESET_MODELS } from './yunhuiGroups.js';
+
+export {
+  YUNHUI_DEFAULT_MODEL,
+  YUNHUI_IMAGE_PRICING_NOTE,
+  YUNHUI_PRESET_MODELS,
+  YUNHUI_PUBLIC_GROUPS,
+  type YunHuiPublicGroup,
+} from './yunhuiGroups.js';
 
 export interface ProviderPreset {
   id: string;
@@ -37,33 +46,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     color: '#6d8cff',
     icon: '🌉',
     docs: 'https://api.yunhui.me',
-    note: "云汇AI 官方中转 · 登录后查看会员活动与账号实际可用模型。",
-    models: [
-      {
-        "id": "gpt-6.1-sol"
-      },
-      {
-        "id": "gpt-6-astra"
-      },
-      {
-        "id": "gpt-6-luna"
-      },
-      {
-        "id": "claude-sonnet-5-5"
-      },
-      {
-        "id": "claude-opus-5-5"
-      },
-      {
-        "id": "claude-haiku-5-5"
-      },
-      {
-        "id": "claude-fable-5-2"
-      },
-      {
-        "id": "deepseek-flash"
-      }
-    ],
+    note: `云汇AI 官方中转 · 覆盖 OpenAI / Codex、原生生图（${YUNHUI_IMAGE_PRICING_NOTE}）、Claude Max、Gemini 4 与国产官转（DeepSeek / Kimi / GLM / Qwen）7 大在营公开分组；登录后查看会员活动与账号实际可用模型。`,
+    models: YUNHUI_PRESET_MODELS,
   },
   /* ------------------------------ 国内 ------------------------------ */
   {

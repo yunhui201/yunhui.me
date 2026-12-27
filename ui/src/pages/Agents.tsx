@@ -45,8 +45,20 @@ export default function Agents({ state, reload, go }: PageProps) {
     } catch (e: any) { setDetectError(e.message || '检测未完成，请重试'); }
     finally { setBusy(false); }
   }
+  async function openOnlineWorkbench() {
+    try { await call('member.openWorkbench'); }
+    catch (e: any) { toast.push(e.message || '无法打开云汇在线工作台', 'bad'); }
+  }
   return <>
-    <div className="page-head"><div><div className="eyebrow">YOUR AI, CONNECTED</div><h1>连接你的 AI 客户端<span className="heading-dot">.</span></h1><p>中转站一键配置：选择客户端、填入 API 地址与密钥，应用后重启即可开始。</p></div><div className="actions"><Btn disabled={busy} onClick={detect}><Ico name="refresh" size={14} />{busy ? '正在检测…' : '检测本地客户端'}</Btn></div></div>
+    <div className="page-head"><div><div className="eyebrow">YOUR AI, CONNECTED</div><h1>连接你的 AI 客户端<span className="heading-dot">.</span></h1><p>中转站一键配置：选择客户端、填入 API 地址与密钥，应用后重启即可开始。</p></div><div className="actions"><Btn variant="primary" onClick={() => { void openOnlineWorkbench(); }}><Ico name="globe" size={14} />云汇在线工作台（ai.yunhui.me） ↗</Btn><Btn disabled={busy} onClick={detect}><Ico name="refresh" size={14} />{busy ? '正在检测…' : '检测本地客户端'}</Btn></div></div>
+    <section className="workbench-card" aria-label="云汇在线工作台入口">
+      <div className="workbench-card-icon"><Ico name="globe" size={20} /></div>
+      <div className="grow">
+        <div className="workbench-card-title"><b>云汇在线工作台（ai.yunhui.me）</b><span className="chip accent">官方直达</span></div>
+        <p>免配置即刻在浏览器使用 OpenAI / Codex、原生生图、Claude Max、Gemini 4 与国产官转主力模型。</p>
+      </div>
+      <Btn variant="primary" size="sm" onClick={() => { void openOnlineWorkbench(); }}>立即打开 ↗</Btn>
+    </section>
     {detectError && <div className="notice warning" role="alert">{detectError}<Btn size="sm" onClick={() => go('providers')}>查看本机扫描详情</Btn></div>}
     {!state.providers.length && !!window.aurora && <div className="notice"><Ico name="bolt" /><span className="grow">第一次使用云汇？绑定平台会员，查看新客活动与可领取额度。</span><Btn size="sm" onClick={() => go('membership')}>查看会员活动 →</Btn></div>}
     {Object.values(state.detected).some(item => item.detecting) && <p className="hint" role="status">正在后台检测已安装的客户端，你可以先选择客户端并预览配置。</p>}

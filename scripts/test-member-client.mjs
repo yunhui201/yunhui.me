@@ -18,7 +18,7 @@ await build({
   outfile: bundle, bundle: true, platform: 'node', format: 'cjs', logLevel: 'silent',
   plugins: [{ name: 'isolated-electron', setup(builder) {
     builder.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'member-test' }));
-    builder.onLoad({ filter: /.*/, namespace: 'member-test' }, () => ({ contents: 'export const app = globalThis.__memberElectron.app; export const safeStorage = globalThis.__memberElectron.safeStorage;', loader: 'js' }));
+    builder.onLoad({ filter: /.*/, namespace: 'member-test' }, () => ({ contents: 'export const app = globalThis.__memberElectron.app; export const safeStorage = globalThis.__memberElectron.safeStorage; export const shell = globalThis.__memberElectron.shell || { openExternal: async () => {} };', loader: 'js' }));
   } }],
 });
 

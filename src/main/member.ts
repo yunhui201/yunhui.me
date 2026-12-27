@@ -1,8 +1,9 @@
-import { app, safeStorage } from 'electron';
+import { app, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AuroraStore } from '../core/store/index.js';
+import { resolveWorkbenchUrl, validateYunHuiExternalUrl } from '../core/workbench.js';
 
 const endpoint = 'https://yunhui.me/member.php';
 let sessionToken = '';
@@ -156,7 +157,23 @@ export function startMemberSessionMaintenance(options: { initialDelayMs?: number
   return stop;
 }
 
+export async function openWorkbench(
+  payload: { targetUrl?: unknown; ticket?: unknown } = {},
+  openExternal: (url: string) => Promise<void> = (url) => shell.openExternal(url),
+): Promise<{ ok: true; url: string; mode: 'direct' | 'sso-ticket' }> {
+  const url = validateYunHuiExternalUrl(resolveWorkbenchUrl({
+    targetUrl: payload?.targetUrl,
+    ticket: payload?.ticket,
+  }));
+  await openExternal(url);
+  const mode = payload?.ticket !== undefined && payload?.ticket !== null && payload?.ticket !== '' ? 'sso-ticket' : 'direct';
+  return { ok: true, url, mode };
+}
+
 export async function memberAction(store: AuroraStore, action: string, payload: any): Promise<any> {
+  if (action === 'member.openWorkbench') {
+    return await openWorkbench(payload);
+  }
   restoreSession();
   if (action === 'member.status') {
     const config = await request('config');

@@ -36,16 +36,16 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v5
         with:
           version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: inputs.native-only != true
         with:
           python-version: '3.12'
@@ -105,7 +105,7 @@ jobs:
           EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP_ROOT/Contents/Info.plist")
           python scripts/test-packaged.py --exe "$APP_ROOT/Contents/MacOS/$EXECUTABLE"
           printf 'app-root=%s\n' "$APP_ROOT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: desktop-validation-mac-${{ matrix.arch }}
@@ -128,7 +128,7 @@ jobs:
           set -euo pipefail
           cd release
           shasum -a 256 ./*.dmg ./*.zip > SHA256SUMS-macos-${{ matrix.arch }}.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.package-installer == true
         with:
           name: yunhui-macos-${{ matrix.arch }}

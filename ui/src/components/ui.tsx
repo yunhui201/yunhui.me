@@ -30,6 +30,7 @@ const P: Record<string, string> = {
   download: 'M12 4v11m0 0 4-4m-4 4-4-4M4 19h16',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
   git: 'M12 3v6M9 9h6v6H9zM12 15v6M6 6h.01M18 18h.01',
+  globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z',
 };
 
 export function Ico({ name, size = 16 }: { name: string; size?: number }) {

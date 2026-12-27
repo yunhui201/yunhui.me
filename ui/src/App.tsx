@@ -61,6 +61,11 @@ function Shell() {
   const alive = useRef(true);
   const toast = useToast();
   const go = useCallback((p: PageId) => { setPage(p); window.history.replaceState(null, '', `#${p}`); setSearchOpen(false); }, []);
+  const openOnlineWorkbench = useCallback(async () => {
+    setSearchOpen(false);
+    try { await call('member.openWorkbench'); }
+    catch (e: any) { toast.push(e.message || '无法打开云汇在线工作台', 'bad'); }
+  }, [toast]);
   const refresh = useCallback((afterChange = false): Promise<void> => {
     if (!alive.current) return Promise.resolve();
     if (refreshFlight.current) {
@@ -138,6 +143,20 @@ function Shell() {
         <div className="workspace-card"><span className="workspace-avatar">云</span><div><b>我的 AI 工作空间</b><small>连接模型，专注创造</small></div><span className="workspace-dot" /></div>
         <nav aria-label="主导航">{NAV.map(g => <div className="nav-group" key={g.group}><div className="nav-group-label">{g.group}</div>{g.items.map(it => <button key={it.id} aria-label={it.label} className={`nav-item ${page === it.id ? 'active' : ''}`} aria-current={page === it.id ? 'page' : undefined} onClick={() => go(it.id)}><Ico name={it.icon} size={17} /><span>{it.label}</span>{it.id === 'providers' && state.providers.length > 0 && <span className="badge">{state.providers.length}</span>}</button>)}</div>)}</nav>
         <div className="sidebar-bottom">
+          <button
+            type="button"
+            aria-label="云汇在线工作台（ai.yunhui.me）"
+            title="打开云汇在线工作台（ai.yunhui.me）"
+            className="workbench-nav-btn"
+            onClick={() => { void openOnlineWorkbench(); }}
+          >
+            <Ico name="globe" size={16} />
+            <div>
+              <b>云汇在线工作台</b>
+              <small>ai.yunhui.me</small>
+            </div>
+            <Ico name="ext" size={13} />
+          </button>
           <div className="gateway-mini"><span className={`dot ${state.gateway.running ? 'on' : 'off'}`} /><div><b>{state.gateway.running ? '本地网关运行中' : '本地网关已停止'}</b><small>{state.gatewayUrl.replace('http://', '')}</small></div><button className="icon-button" title="网关设置" onClick={() => go('settings')}><Ico name="ext" size={13} /></button></div>
           <button aria-label="系统设置" className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => go('settings')}><Ico name="gear" size={17} /><span>系统设置</span><small className="version" title={state.build?.id}>v{state.version}{state.build?.channel === 'local' ? ' 调试' : ''}</small></button>
         </div>
@@ -148,7 +167,7 @@ function Shell() {
         <PageContent page={page} state={state} reload={reload} go={go} />
       </main>
     </div>
-    {searchOpen && <Modal title="前往工作空间" sub="输入功能名称，快速打开对应页面" onClose={() => setSearchOpen(false)} width={560}><input autoFocus aria-label="搜索功能" className="input" placeholder="客户端、供应商、会话、插件…" value={query} onChange={e => setQuery(e.target.value)} /><div className="command-list">{ALL_NAV.filter(it => `${it.label}${it.hint}`.toLowerCase().includes(query.toLowerCase())).map(it => <button key={it.id} onClick={() => go(it.id)}><Ico name={it.icon} size={20} /><div><b>{it.label}</b><small>{it.hint}</small></div><span>↗</span></button>)}</div></Modal>}
+    {searchOpen && <Modal title="前往工作空间" sub="输入功能名称，快速打开对应页面" onClose={() => setSearchOpen(false)} width={560}><input autoFocus aria-label="搜索功能" className="input" placeholder="客户端、供应商、会话、插件…" value={query} onChange={e => setQuery(e.target.value)} /><div className="command-list">{ALL_NAV.filter(it => `${it.label}${it.hint}`.toLowerCase().includes(query.toLowerCase())).map(it => <button key={it.id} onClick={() => go(it.id)}><Ico name={it.icon} size={20} /><div><b>{it.label}</b><small>{it.hint}</small></div><span>↗</span></button>)}{'云汇在线工作台ai.yunhui.me工作台网页'.includes(query.trim().toLowerCase()) && <button key="online-workbench" onClick={() => { void openOnlineWorkbench(); }}><Ico name="globe" size={20} /><div><b>云汇在线工作台（ai.yunhui.me）</b><small>在浏览器打开云汇在线对话与模型工作台</small></div><span>↗</span></button>}</div></Modal>}
   </div>;
 }
 export default function App() { return <ToastHost><Shell /></ToastHost>; }

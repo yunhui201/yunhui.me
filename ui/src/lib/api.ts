@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ProviderBalanceQuery } from '../../../src/core/providerBalanceTypes';
+import { resolveWorkbenchUrl } from '../../../src/core/workbench';
 export type { BalanceAdapter, ProviderBalanceQuery, ProviderBalanceEntry, ProviderBalanceItem, ProviderBalanceResult } from '../../../src/core/providerBalanceTypes';
 
 export type ProtocolName = 'anthropic' | 'openai-chat' | 'openai-responses' | 'gemini';
@@ -369,6 +370,12 @@ export async function call<T = any>(action: string, payload?: any): Promise<T> {
       throw new Error(res.error);
     }
     return res as T;
+  }
+  if (action === 'member.openWorkbench') {
+    const url = resolveWorkbenchUrl(payload);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    const mode = payload?.ticket ? 'sso-ticket' : 'direct';
+    return { ok: true, url, mode } as T;
   }
   if (action === 'app.openExternal') {
     const url = new URL(payload.url);

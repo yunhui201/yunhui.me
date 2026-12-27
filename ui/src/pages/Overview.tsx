@@ -19,6 +19,10 @@ export default function Overview({ state, reload, go }: PageProps) {
   const enabled = state.providers.filter((p) => p.enabled);
   const connected = state.agentCatalog.flatMap(agent => state.agents[agent.id]?.connected ? [[agent.id, state.agents[agent.id]] as const] : []);
   const today = usage?.byDay?.find(d => d.day === new Date().toISOString().slice(0, 10));
+  async function openOnlineWorkbench() {
+    try { await call('member.openWorkbench'); }
+    catch (e: any) { toast.push(e.message || '无法打开云汇在线工作台', 'bad'); }
+  }
 
   return (
     <>
@@ -28,6 +32,9 @@ export default function Overview({ state, reload, go }: PageProps) {
           <p>查看通过云汇网关的请求、模型用量与连接状态。</p>
         </div>
         <div className="actions">
+          <Btn onClick={() => { void openOnlineWorkbench(); }}>
+            <Ico name="globe" size={13} /> 云汇在线工作台（ai.yunhui.me） ↗
+          </Btn>
           <Btn disabled={!window.aurora} onClick={() => call('gateway.restart').then(reload)}>
             <Ico name="refresh" size={13} /> 重启网关
           </Btn>
@@ -198,6 +205,18 @@ export default function Overview({ state, reload, go }: PageProps) {
               <div className="k">令牌</div>
               <div className="v mono">{state.settings.gatewayToken ? maskKey(state.settings.gatewayToken) : '不校验'}</div>
             </div>
+          </div>
+
+          <div className="card">
+            <div className="card-title">
+              云汇在线工作台 <span className="sub">ai.yunhui.me</span>
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--text-2)', lineHeight: 1.7 }}>
+              无需本地配置即可直达云汇官方在线对话、生图与多模型工作台。
+            </p>
+            <Btn variant="primary" size="sm" onClick={() => { void openOnlineWorkbench(); }}>
+              <Ico name="globe" size={13} /> 打开云汇在线工作台（ai.yunhui.me） ↗
+            </Btn>
           </div>
 
           <div className="card">
