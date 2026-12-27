@@ -42,23 +42,6 @@ export function getSecretCipher(): SecretCipher | null {
   return defaultSecretCipher;
 }
 
-function encryptSecret(value: string, cipher: SecretCipher | null): string {
-  if (!value || !cipher || !cipher.isAvailable()) return value;
-  return SECRET_PREFIX + cipher.encrypt(value);
-}
-
-function decryptSecret(value: unknown, cipher: SecretCipher | null): unknown {
-  if (typeof value !== 'string' || !value.startsWith(SECRET_PREFIX)) return value;
-  if (!cipher || !cipher.isAvailable()) {
-    throw new Error('配置文件包含系统安全存储加密的密钥，请在原桌面端环境中读取');
-  }
-  try {
-    return cipher.decrypt(value.slice(SECRET_PREFIX.length));
-  } catch {
-    throw new Error('无法解密本地加密密钥，请使用原系统账户打开或从备份恢复');
-  }
-}
-
 export interface AgentStateSnapshot { states: Record<string, AgentState>; revision: string | null }
 
 const CONNECTION_SETTINGS = ['gatewayHost', 'gatewayPort', 'gatewayToken', 'proxy', 'lanShare', 'maskSecrets', 'autoTrimContext'] as const;
@@ -202,6 +185,9 @@ export class AuroraStore {
   readonly overrides: JsonFile<Record<string, { priceIn?: number; priceOut?: number; contextWindow?: number }>>;
   private usageDir: string;
   private readonly explicitCipher?: SecretCipher | null;
+  private cachedCipher: SecretCipher | null = null;
+  private readonly encryptedByPlain = new Map<string, string>();
+  private readonly plainByEncrypted = new Map<string, string>();
 
   constructor(dir = defaultDataDir(), options?: { cipher?: SecretCipher | null }) {
     this.dir = dir;
@@ -216,7 +202,7 @@ export class AuroraStore {
           apiKeys: Array.isArray(provider.apiKeys)
             ? provider.apiKeys.map((entry) => ({
                 ...entry,
-                key: typeof entry?.key === 'string' ? encryptSecret(entry.key, cipher) : entry?.key,
+                key: typeof entry?.key === 'string' ? this.encryptSecretValue(entry.key, cipher) : entry?.key,
               }))
             : provider.apiKeys,
         }));
@@ -230,7 +216,7 @@ export class AuroraStore {
             ...provider,
             apiKeys: provider.apiKeys.map((entry: any) =>
               entry && typeof entry === 'object'
-                ? { ...entry, key: decryptSecret(entry.key, cipher) }
+                ? { ...entry, key: this.decryptSecretValue(entry.key, cipher) }
                 : entry,
             ),
           };
@@ -244,8 +230,8 @@ export class AuroraStore {
         if (!cipher || !cipher.isAvailable() || !value || typeof value !== 'object') return value;
         return {
           ...value,
-          ...(typeof value.gatewayToken === 'string' ? { gatewayToken: encryptSecret(value.gatewayToken, cipher) } : {}),
-          ...(typeof value.webdavPass === 'string' ? { webdavPass: encryptSecret(value.webdavPass, cipher) } : {}),
+          ...(typeof value.gatewayToken === 'string' ? { gatewayToken: this.encryptSecretValue(value.gatewayToken, cipher) } : {}),
+          ...(typeof value.webdavPass === 'string' ? { webdavPass: this.encryptSecretValue(value.webdavPass, cipher) } : {}),
         };
       },
       decode: (raw) => {
@@ -254,8 +240,8 @@ export class AuroraStore {
         const record = raw as Record<string, unknown>;
         return {
           ...record,
-          ...(record.gatewayToken !== undefined ? { gatewayToken: decryptSecret(record.gatewayToken, cipher) } : {}),
-          ...(record.webdavPass !== undefined ? { webdavPass: decryptSecret(record.webdavPass, cipher) } : {}),
+          ...(record.gatewayToken !== undefined ? { gatewayToken: this.decryptSecretValue(record.gatewayToken, cipher) } : {}),
+          ...(record.webdavPass !== undefined ? { webdavPass: this.decryptSecretValue(record.webdavPass, cipher) } : {}),
         } as Settings;
       },
     });
@@ -272,8 +258,52 @@ export class AuroraStore {
     return this.explicitCipher !== undefined ? this.explicitCipher : defaultSecretCipher;
   }
 
+  private syncSecretCache(cipher: SecretCipher | null): void {
+    if (cipher !== this.cachedCipher) {
+      this.encryptedByPlain.clear();
+      this.plainByEncrypted.clear();
+      this.cachedCipher = cipher;
+    }
+  }
+
+  private rememberSecretPair(plain: string, encrypted: string): void {
+    if (this.encryptedByPlain.size >= 512) this.encryptedByPlain.clear();
+    if (this.plainByEncrypted.size >= 512) this.plainByEncrypted.clear();
+    this.encryptedByPlain.set(plain, encrypted);
+    this.plainByEncrypted.set(encrypted, plain);
+  }
+
+  private encryptSecretValue(value: string, cipher: SecretCipher | null): string {
+    if (!value || !cipher || !cipher.isAvailable()) return value;
+    this.syncSecretCache(cipher);
+    const cached = this.encryptedByPlain.get(value);
+    if (cached !== undefined) return cached;
+    const encrypted = SECRET_PREFIX + cipher.encrypt(value);
+    this.rememberSecretPair(value, encrypted);
+    return encrypted;
+  }
+
+  private decryptSecretValue(value: unknown, cipher: SecretCipher | null): unknown {
+    if (typeof value !== 'string' || !value.startsWith(SECRET_PREFIX)) return value;
+    if (!cipher || !cipher.isAvailable()) {
+      throw new Error('配置文件包含系统安全存储加密的密钥，请在原桌面端环境中读取');
+    }
+    this.syncSecretCache(cipher);
+    const cached = this.plainByEncrypted.get(value);
+    if (cached !== undefined) return cached;
+    try {
+      const plain = cipher.decrypt(value.slice(SECRET_PREFIX.length));
+      this.rememberSecretPair(plain, value);
+      return plain;
+    } catch {
+      throw new Error('无法解密本地加密密钥，请使用原系统账户打开或从备份恢复');
+    }
+  }
+
   /** Drop cached provider/settings views (e.g. after safeStorage becomes ready). */
   invalidateSecrets(): void {
+    this.encryptedByPlain.clear();
+    this.plainByEncrypted.clear();
     this.providers.invalidate();
     this.settings.invalidate();
   }

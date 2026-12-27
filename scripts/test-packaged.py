@@ -477,7 +477,7 @@ def main():
                 assert (clients / '.codex/auth.json').read_bytes() == original[clients / '.codex/auth.json']
 
             wizard.get_by_role('button', name='保存配置', exact=True).click()
-            expect(wizard.get_by_role('heading', name='配置已保存，重启客户端后生效', exact=True)).to_be_visible()
+            expect(wizard.get_by_role('heading', name='配置已保存，重启客户端后生效', exact=True)).to_be_visible(timeout=15000)
             expect(wizard.get_by_role('alert')).to_have_count(0)
             expect(wizard.get_by_role('button', name='已退出，重新应用', exact=True)).to_have_count(0)
             history_outcome = wizard.locator('details[aria-label="历史会话处理结果"]')

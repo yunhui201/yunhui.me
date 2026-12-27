@@ -148,7 +148,8 @@ def main():
             guide = manual_modal.get_by_role('region', name='手动客户端配置指南', exact=True)
             expect(guide.get_by_role('heading', name='WorkBuddy · 自定义模型', exact=True)).to_be_visible()
             expect(guide).to_contain_text(f'http://127.0.0.1:{port}/v1/chat/completions')
-            gateway_token = json.loads((data / 'settings.json').read_text(encoding='utf-8'))['gatewayToken']
+            gateway_token = page.evaluate("async () => (await window.aurora.invoke('state.get')).settings.gatewayToken")
+            assert gateway_token and not gateway_token.startswith('enc:v1:')
             assert gateway_token not in guide.inner_text() and 'test-only-no-real-key' not in guide.inner_text()
             guide.get_by_label('手动指南版本', exact=True).select_option('codebuddy-cli')
             expect(guide).to_contain_text('.codebuddy\\models.json')
@@ -259,7 +260,8 @@ def main():
             web_page = web.new_page(viewport={'width': 390, 'height': 844})
             web_page.goto(f'http://127.0.0.1:{port}')
             web_page.get_by_role('heading', name='连接你的工作空间').wait_for()
-            token = json.loads((data / 'settings.json').read_text(encoding='utf-8'))['gatewayToken']
+            token = page.evaluate("async () => (await window.aurora.invoke('state.get')).settings.gatewayToken")
+            assert token and not token.startswith('enc:v1:')
             web_page.get_by_label('网关访问令牌', exact=True).fill(token)
             web_page.get_by_role('button', name='连接工作空间', exact=True).click()
             web_page.get_by_role('heading', name='连接你的 AI 客户端.').wait_for()

@@ -300,6 +300,55 @@ try {
     assert.equal(raw.webdavPass, 'cli-webdav-pass');
   });
 
+  await test('P1-4/CI: secret codec caches unchanged encrypt/decrypt pairs to avoid repeated Keychain IPC on save and revision checks', () => {
+    let encryptCalls = 0;
+    let decryptCalls = 0;
+    const baseCipher = createMockCipher(true);
+    const countingCipher = {
+      isAvailable: () => baseCipher.isAvailable(),
+      encrypt: (plain) => { encryptCalls++; return baseCipher.encrypt(plain); },
+      decrypt: (encoded) => { decryptCalls++; return baseCipher.decrypt(encoded); },
+    };
+    const dir = path.join(scratch, 'cipher-cache-store');
+    const store = new m.AuroraStore(dir, { cipher: countingCipher });
+    // Constructor already encrypted the generated default gatewayToken once.
+    const afterInitEncrypt = encryptCalls;
+    store.saveSettings({ gatewayToken: 'cached-gateway-token-1234', webdavPass: 'cached-webdav-pass' });
+    assert.equal(encryptCalls, afterInitEncrypt + 2);
+    const savedEncryptCount = encryptCalls;
+    // Saving unrelated settings must NOT re-encrypt unchanged secrets.
+    store.saveSettings({ theme: 'light' });
+    store.saveSettings({ closeToTray: false });
+    assert.equal(encryptCalls, savedEncryptCount);
+
+    const prov = store.saveProvider({
+      name: 'Cache Test Provider',
+      format: 'openai-chat',
+      baseUrl: 'https://api.yunhui.me/v1',
+      apiKeys: [{ id: 'ck1', label: 'Primary', key: 'sk-cached-key-12345', enabled: true, weight: 1 }],
+      models: [{ id: 'gpt-6.3-astra' }],
+    });
+    const afterProviderEncrypt = encryptCalls;
+    // Updating non-secret provider fields must NOT re-encrypt unchanged API key.
+    store.saveProvider({ id: prov.id, notes: 'updated note' });
+    assert.equal(encryptCalls, afterProviderEncrypt);
+
+    // Repeated revision checks (as run during agent.preview/agent.connect) must hit decrypt cache.
+    const beforeRevDecrypt = decryptCalls;
+    for (let i = 0; i < 6; i++) {
+      store.providers.revision(store.providers.read());
+      store.settings.revision(store.settings.read());
+    }
+    assert.equal(decryptCalls, beforeRevDecrypt);
+
+    // Changing a secret encrypts only the new value, and invalidating cache forces real decrypt on next read.
+    store.saveSettings({ webdavPass: 'rotated-webdav-pass' });
+    assert.equal(encryptCalls, afterProviderEncrypt + 1);
+    store.invalidateSecrets();
+    assert.equal(store.getSettings().webdavPass, 'rotated-webdav-pass');
+    assert.ok(decryptCalls >= beforeRevDecrypt + 2);
+  });
+
   /* ---------------- P1-4: UpdateInfo sha256 passthrough ---------------- */
   await test('P1-4: websiteUpdate extracts valid sha256, ignores malformed values, and omits sha256 when no update', () => {
     const win = { platform: 'win', arch: 'x64' };

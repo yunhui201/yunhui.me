@@ -56,7 +56,10 @@ try:
         assert hashlib.sha256((data/'providers.json').read_bytes()).hexdigest()==before
         summary=page.evaluate("()=>window.aurora.invoke('usage.summary',{days:14})")
         assert summary['totals']['calls']==0 and summary['totals']['cost']==0
-        token=json.loads((data/'settings.json').read_text(encoding='utf-8'))['gatewayToken']
+        token=page.evaluate("async()=>((await window.aurora.invoke('state.get')).settings.gatewayToken)")
+        assert token and not token.startswith('enc:v1:'),token
+        disk_token=json.loads((data/'settings.json').read_text(encoding='utf-8'))['gatewayToken']
+        assert disk_token==token or disk_token.startswith('enc:v1:')
         def rpc(action,payload={},authenticated=True):
             request=urllib.request.Request(f'http://127.0.0.1:{gateway}/api/rpc',data=json.dumps({'action':action,'payload':payload}).encode(),headers={'Content-Type':'application/json',**({'Authorization':'Bearer '+token} if authenticated else {})})
             return json.load(urllib.request.urlopen(request,timeout=15))
